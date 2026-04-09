@@ -1,5 +1,6 @@
 package org.jeecg.modules.demo.rpa.service.tax;
 
+import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDataRequest;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDateRange;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryTask;
@@ -62,5 +63,52 @@ public class TaxDataSupportTest {
                         && "dealTimeStart".equals(t.getDateStartField())
                         && "dealTimeEnd".equals(t.getDateEndField())
         ));
+    }
+
+    @Test
+    public void buildTaxFromCondition_shouldSetFieldsForUnpaidStatus() {
+        TaxQueryTask task = new TaxQueryTask();
+        task.setExtendField3("1");
+        task.setStatusType("unpaid");
+        task.setDateStartField("genDateStart");
+        task.setDateEndField("genDateEnd");
+
+        JSONObject params = TaxDataSupport.buildTaxFromCondition(task, "2026-03-26", "2026-04-10");
+
+        assertEquals("1", params.getString("extendField3"));
+        assertEquals("2026-03-26", params.getString("genDateStart"));
+        assertEquals("2026-04-10", params.getString("genDateEnd"));
+        assertEquals("N", params.getString("transStatus"));
+    }
+
+    @Test
+    public void buildTaxFromCondition_shouldUseStatusSpecificDateFields() {
+        TaxQueryTask processingTask = new TaxQueryTask();
+        processingTask.setExtendField3("7");
+        processingTask.setStatusType("processing");
+        processingTask.setDateStartField("updateTimeStart");
+        processingTask.setDateEndField("updateTimeEnd");
+
+        JSONObject processingParams = TaxDataSupport.buildTaxFromCondition(processingTask, "2026-03-26", "2026-04-10");
+        assertEquals("2026-03-26", processingParams.getString("updateTimeStart"));
+        assertEquals("2026-04-10", processingParams.getString("updateTimeEnd"));
+        assertEquals("1", processingParams.getString("isNeedCount"));
+
+        TaxQueryTask paidTask = new TaxQueryTask();
+        paidTask.setExtendField3("9");
+        paidTask.setStatusType("paid");
+        paidTask.setSourceUrl("querySwHisEpiTaxSuccessRecodes");
+        paidTask.setDateStartField("dealTimeStart");
+        paidTask.setDateEndField("dealTimeEnd");
+
+        JSONObject paidParams = TaxDataSupport.buildTaxFromCondition(paidTask, "2026-03-26", "2026-04-10");
+        assertEquals("2026-03-26", paidParams.getString("dealTimeStart"));
+        assertEquals("2026-04-10", paidParams.getString("dealTimeEnd"));
+        assertEquals("1", paidParams.getString("isNeedCount"));
+
+        String url = TaxDataSupport.buildTaxRequestUrl(paidTask, paidParams, 1775694388083L);
+        assertTrue(url.contains("querySwHisEpiTaxSuccessRecodes"));
+        assertTrue(url.contains("fromCondition="));
+        assertTrue(url.endsWith("_=1775694388083"));
     }
 }
