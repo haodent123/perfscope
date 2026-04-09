@@ -4,11 +4,14 @@ import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDataRequest;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDateRange;
+import org.jeecg.modules.demo.rpa.model.tax.TaxQueryItemResult;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryTask;
 
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -93,6 +96,48 @@ public final class TaxDataSupport {
         } catch (UnsupportedEncodingException e) {
             throw new IllegalStateException("UTF-8 should always be available", e);
         }
+    }
+
+    public static String buildSnapshotFileName(String company, LocalDateTime timestamp) {
+        return "tax-sync-" + company + "-" + timestamp.format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".json";
+    }
+
+    public static JSONObject buildResponseEnvelope(String company, String startDate, String endDate,
+                                                   List<TaxQueryItemResult> items, boolean fileSaved,
+                                                   String filePath) {
+        JSONObject response = new JSONObject();
+        JSONObject dateRange = new JSONObject();
+        dateRange.put("startDate", startDate);
+        dateRange.put("endDate", endDate);
+        response.put("company", company);
+        response.put("dateRange", dateRange);
+
+        List<JSONObject> itemList = new ArrayList<JSONObject>();
+        List<String> errors = new ArrayList<String>();
+        for (TaxQueryItemResult item : items) {
+            JSONObject itemJson = new JSONObject();
+            itemJson.put("extendField3", item.getExtendField3());
+            itemJson.put("taxCategoryName", item.getTaxCategoryName());
+            itemJson.put("statusType", item.getStatusType());
+            itemJson.put("statusName", item.getStatusName());
+            itemJson.put("sourceUrl", item.getSourceUrl());
+            itemJson.put("dateFieldStart", item.getDateFieldStart());
+            itemJson.put("dateFieldEnd", item.getDateFieldEnd());
+            itemJson.put("data", item.getData());
+            itemJson.put("error", item.getError());
+            itemList.add(itemJson);
+            if (StringUtils.isNotBlank(item.getError())) {
+                errors.add(item.getError());
+            }
+        }
+
+        response.put("items", itemList);
+        response.put("fileSaved", fileSaved);
+        response.put("filePath", filePath);
+        response.put("success", !itemList.isEmpty());
+        response.put("message", errors.isEmpty() ? "success" : "partial success");
+        response.put("errors", errors);
+        return response;
     }
 
     private static void addTasks(List<TaxQueryTask> tasks, String extendField3, String taxCategoryName) {

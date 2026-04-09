@@ -3,10 +3,13 @@ package org.jeecg.modules.demo.rpa.service.tax;
 import com.alibaba.fastjson.JSONObject;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDataRequest;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDateRange;
+import org.jeecg.modules.demo.rpa.model.tax.TaxQueryItemResult;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryTask;
 import org.junit.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -110,5 +113,40 @@ public class TaxDataSupportTest {
         assertTrue(url.contains("querySwHisEpiTaxSuccessRecodes"));
         assertTrue(url.contains("fromCondition="));
         assertTrue(url.endsWith("_=1775694388083"));
+    }
+
+    @Test
+    public void buildSnapshotFileName_shouldContainCompanyAndTimestamp() {
+        String fileName = TaxDataSupport.buildSnapshotFileName(
+                "3206980081",
+                LocalDateTime.of(2026, 4, 9, 14, 30, 0)
+        );
+
+        assertTrue(fileName.startsWith("tax-sync-3206980081-20260409-143000"));
+        assertTrue(fileName.endsWith(".json"));
+    }
+
+    @Test
+    public void buildResponseEnvelope_shouldPreserveItemMetadata() {
+        List<TaxQueryItemResult> items = new ArrayList<TaxQueryItemResult>();
+        TaxQueryItemResult item = new TaxQueryItemResult();
+        item.setExtendField3("1");
+        item.setStatusType("paid");
+        item.setTaxCategoryName("普通货物税单");
+        item.setData(JSONObject.parseObject("{\"errCode\":\"100\"}"));
+        items.add(item);
+
+        JSONObject response = TaxDataSupport.buildResponseEnvelope(
+                "3206980081",
+                "2026-03-26",
+                "2026-04-10",
+                items,
+                true,
+                "docs/tax-sync/a.json"
+        );
+
+        assertEquals("3206980081", response.getString("company"));
+        assertEquals(1, response.getJSONArray("items").size());
+        assertEquals(true, response.getBoolean("fileSaved"));
     }
 }
