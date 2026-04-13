@@ -67,7 +67,7 @@ public interface IRpaService extends IService<Rpa> {
      * @param c
      * @return
      */
-    public Object getTbDataByClient(CustomsDeclaration c) throws Exception;
+    public Object getTbDataByClient(JSONObject c) throws Exception;
 
     /**
      * data
@@ -137,4 +137,8 @@ public interface IRpaService extends IService<Rpa> {
     public Object getTbDataSync(CustomsDeclaration c) throws Exception;
 
     public Object getTaxData(TaxDataRequest request) throws Exception;
+
+    public Object getTaxDataStatus(String jobId) throws Exception;
+
+    public Object getTaxDataResult(String jobId, String sourceUrl, String extendField3, Integer pageNo, Integer pageSize) throws Exception;
 }

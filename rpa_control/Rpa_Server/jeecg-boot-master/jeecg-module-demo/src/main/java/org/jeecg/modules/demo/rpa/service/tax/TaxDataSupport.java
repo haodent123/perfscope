@@ -19,6 +19,8 @@ public final class TaxDataSupport {
     private TaxDataSupport() {
     }
 
+    public static final int TAX_PAGE_SIZE = 50;
+
     public static TaxDateRange buildDateRange(String startDate, String endDate, LocalDate today) {
         LocalDate currentDate = today == null ? LocalDate.now() : today;
         String resolvedStartDate = StringUtils.isBlank(startDate)
@@ -87,15 +89,45 @@ public final class TaxDataSupport {
     }
 
     public static String buildTaxRequestUrl(TaxQueryTask task, JSONObject fromCondition, long timestamp) {
+        return buildTaxRequestUrl(task, fromCondition, timestamp, TAX_PAGE_SIZE, 0);
+    }
+
+    public static String buildTaxRequestUrl(TaxQueryTask task, JSONObject fromCondition, long timestamp,
+                                            int limit, int offset) {
         try {
             return "https://swapp.singlewindow.cn/splserver/spl/epiTaxOptimize/"
                     + task.getSourceUrl()
-                    + "?limit=50&offset=0&fromCondition="
+                    + "?limit=" + limit + "&offset=" + offset + "&fromCondition="
                     + URLEncoder.encode(fromCondition.toJSONString(), "UTF-8")
                     + "&_=" + timestamp;
         } catch (UnsupportedEncodingException e) {
             throw new IllegalStateException("UTF-8 should always be available", e);
         }
+    }
+
+    public static String buildTaxDetailRequestUrl(String taxHeadSeqNo, long timestamp, int limit, int offset) {
+        return "https://swapp.singlewindow.cn/splserver/spl/epiTax/queryTaxDetailByExpAndPage"
+                + "?limit=" + limit
+                + "&offset=" + offset
+                + "&taxHeadSeqNo=" + taxHeadSeqNo
+                + "&_=" + timestamp;
+    }
+
+    public static String buildTaxCategoryRequestUrl(String swTaxId, long timestamp, int limit, int offset) {
+        return "https://swapp.singlewindow.cn/splserver/spl/epiTaxOptimize/querySwHisEpiTaxcatgRecodes"
+                + "?limit=" + limit
+                + "&offset=" + offset
+                + "&swTaxId=" + swTaxId
+                + "&_=" + timestamp;
+    }
+
+    public static String buildTaxSubRequestUrl(String swTaxId, String txcatgId, long timestamp, int limit, int offset) {
+        return "https://swapp.singlewindow.cn/splserver/spl/epiTaxOptimize/querySwHisEpiTaxSubRecodes"
+                + "?limit=" + limit
+                + "&offset=" + offset
+                + "&swTaxId=" + swTaxId
+                + "&txcatgId=" + txcatgId
+                + "&_=" + timestamp;
     }
 
     public static String buildSnapshotFileName(String company, LocalDateTime timestamp) {
@@ -143,8 +175,6 @@ public final class TaxDataSupport {
     private static void addTasks(List<TaxQueryTask> tasks, String extendField3, String taxCategoryName) {
         tasks.add(createTask(extendField3, taxCategoryName, "unpaid", "未支付",
                 "queryCusEpiTaxRecodes", "genDateStart", "genDateEnd"));
-        tasks.add(createTask(extendField3, taxCategoryName, "processing", "支付处理中",
-                "querySwEpiTaxPreocessRecodes", "updateTimeStart", "updateTimeEnd"));
         tasks.add(createTask(extendField3, taxCategoryName, "paid", "已支付",
                 "querySwHisEpiTaxSuccessRecodes", "dealTimeStart", "dealTimeEnd"));
     }

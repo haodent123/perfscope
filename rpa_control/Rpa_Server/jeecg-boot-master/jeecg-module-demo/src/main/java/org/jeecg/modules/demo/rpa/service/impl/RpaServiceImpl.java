@@ -5,12 +5,15 @@ import cn.hutool.core.date.DateUnit;
 import cn.hutool.core.date.DateUtil;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson.JSONException;
 import com.alibaba.fastjson.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import io.swagger.util.Json;
 import jnr.ffi.annotations.In;
 import lombok.SneakyThrows;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.*;
 import java.math.BigDecimal;
@@ -22,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import org.apache.commons.io.FileUtils;
@@ -57,7 +61,13 @@ import org.jeecg.modules.demo.overseas.promotionagent.entity.PromotionAgent;
 import org.jeecg.modules.demo.overseas.promotionagentconcat.entity.PromotionAgentConcat;
 import org.jeecg.modules.demo.overseas.shipping.entity.Shipping;
 import org.jeecg.modules.demo.rpa.entity.Rpa;
+import org.jeecg.modules.demo.rpa.entity.TaxSyncJob;
+import org.jeecg.modules.demo.rpa.entity.TaxSyncRow;
+import org.jeecg.modules.demo.rpa.entity.TaxSyncTaskRecord;
 import org.jeecg.modules.demo.rpa.mapper.RpaMapper;
+import org.jeecg.modules.demo.rpa.mapper.TaxSyncJobMapper;
+import org.jeecg.modules.demo.rpa.mapper.TaxSyncRowMapper;
+import org.jeecg.modules.demo.rpa.mapper.TaxSyncTaskRecordMapper;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDataRequest;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDateRange;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryItemResult;
@@ -70,6 +80,8 @@ import org.jeecg.modules.demo.syscookie.entity.SysCookie;
 import org.jeecg.modules.demo.tb.customsdeclaration.entity.CustomsDeclaration;
 import org.jeecg.modules.demo.tb.tbdatarecord.entity.TbDataRecord;
 import org.jeecg.modules.utils.*;
+import org.jeecg.modules.utils.danyi.CommonCipher;
+import org.jeecg.modules.utils.danyi.FeeCipher;
 import org.python.antlr.ast.Str;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
@@ -81,10 +93,13 @@ import javax.script.ScriptException;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
@@ -98,9 +113,41 @@ import static org.jeecg.modules.utils.common.ip;
  * @Version: V1.0
  */
 @Service
+@Slf4j
 public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaService {
+    static final int TAX_PAGE_SIZE = TaxDataSupport.TAX_PAGE_SIZE;
+    private static final int TAX_RESULT_DEFAULT_PAGE_SIZE = 20;
+    private static final int TAX_RESULT_MAX_PAGE_SIZE = 200;
+    private static final long TAX_DETAIL_MIN_INTERVAL_MS = 5000L;
+    private static final int TAX_DETAIL_PROGRESS_LOG_INTERVAL = 20;
+    private static final String TAX_JOB_STATUS_QUEUED = "queued";
+    private static final String TAX_JOB_STATUS_RUNNING = "running";
+    private static final String TAX_JOB_STATUS_SUCCESS = "success";
+    private static final String TAX_JOB_STATUS_PARTIAL = "partial";
+    private static final String TAX_JOB_STATUS_FAILED = "failed";
+    private static final String TAX_TASK_STATUS_QUEUED = "queued";
+    private static final String TAX_TASK_STATUS_RUNNING = "running";
+    private static final String TAX_TASK_STATUS_MAIN_DONE = "main_done";
+    private static final String TAX_TASK_STATUS_SUCCESS = "success";
+    private static final String TAX_TASK_STATUS_PARTIAL = "partial";
+    private static final String TAX_TASK_STATUS_FAILED = "failed";
+    private static final Object TAX_DETAIL_THROTTLE_LOCK = new Object();
+    private static long taxDetailLastRequestAtMs = 0L;
+    private static final Map<String, String> taxSyncCompanyJobMap = new ConcurrentHashMap<String, String>();
+    private static final int TAX_DECRYPT_DEBUG_ATTEMPTS = 3;
+    private static final Pattern TAX_UUID_PATTERN = Pattern.compile("(?i)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
+    private static final Set<String> TAX_UUID_KEEP_FIELDS = new LinkedHashSet<String>(Arrays.asList("requestId", "traceId"));
+    private static final String TAX_UUID_TOKEN_PREFIX = "__TAX_UUID_TOKEN_";
+    private static final String TAX_UUID_TOKEN_SUFFIX = "__";
+    private static final Path FAILED_TAX_PAGE_DIRECTORY = Paths.get("F:/workspace/rpa_control/docs/tax-sync/failed-tax-pages");
     @Autowired
     private RpaMapper rpaMapper;
+    @Autowired
+    private TaxSyncJobMapper taxSyncJobMapper;
+    @Autowired
+    private TaxSyncTaskRecordMapper taxSyncTaskRecordMapper;
+    @Autowired
+    private TaxSyncRowMapper taxSyncRowMapper;
     @Autowired
     private RedisUtil redisUtil;
     @Autowired
@@ -139,6 +186,17 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
     }
 
     public static boolean checkSpeed(JSONObject data) {
+        if (cardSpeedMap.get(data.get("type")) == null) {
+            cardSpeedMap.put(data.get("type") + "", new Date());
+        } else {
+            Long seconds = DateUtil.between(cardSpeedMap.get(data.get("type")), new Date(), DateUnit.SECOND, false);
+            if (seconds < 5) {
+                return true;
+            }
+        }
+        return false;
+    }
+    public static boolean checkSpeed(Map data) {
         if (cardSpeedMap.get(data.get("type")) == null) {
             cardSpeedMap.put(data.get("type") + "", new Date());
         } else {
@@ -279,13 +337,11 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
     }
 
     @Override
-    public Object getTbDataByClient(CustomsDeclaration data) throws Exception {
-        String type = data.getType(); // type 1 报关
-        String company = data.getCompany();
+    public Object getTbDataByClient(JSONObject cc) throws Exception {
+        String type = cc.get("type") + ""; // type 1 报关
+        String company = cc.get("company") + "";
         if ("1".equals(type)) {// 查询报关
-            if (oConvertUtils.isNotEmpty(data.getCdde_name())) {
-                data.setCddeName(data.getCdde_name());
-            }
+            CustomsDeclaration data = cc.toJavaObject(CustomsDeclaration.class);
             if (oConvertUtils.isNotEmpty(data.getStart_time())) {
                 data.setStartTime(data.getStart_time());
             }
@@ -340,8 +396,12 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                     }else if (oConvertUtils.isNotEmpty(c.get("e_code"))){
                         return c.get("e_code");
                     }
-                    if(lists.size()!=0 && (lists.get(0).getStatusName()+"").equals(c.get("cusDecStatusName"))){
-                        return lists;
+                    if(lists.size()!=0){
+                        if((lists.get(0).getStatusName()+"").equals(c.get("cusDecStatusName"))){
+                            return lists;
+                        }else{
+                            tb = lists.get(0);
+                        }
                     }
                     String encryptString = c.get("encryptString") + "";
 
@@ -367,7 +427,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                     squeryWrapper.eq("type", "18");
                     sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
                     String key = sysCookie.getCookie();
-                    String res = common.nodeParse("MuData_KXC_COMMON", ds, key);
+                    String res = CommonCipher.decryptWithFixedKey(ds,key);;
                     Map cd = JSONObject.parseObject(res);
                     cd = ((Map)((Map)((Map)cd.get("result")).get("data")).get("preDecHeadVo"));
                     tb.setUpdateTime(new Date());
@@ -446,13 +506,144 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                     if (!"8".equals(c.get("cusDecStatus"))&&!"6".equals(c.get("cusDecStatus"))&&!"1".equals(c.get("cusDecStatus"))&&oConvertUtils.isNotEmpty(c.get("entryId"))){
                         tb.setActionTime(new Date());
                         impl.saveOrUpdate(tb);
-                        CustomsRecord re = new CustomsRecord();
+                        QueryWrapper<CustomsRecord> queryRec = new QueryWrapper<CustomsRecord>();
+                        queryRec.eq("customs_declaration_id", tb.getId());
+                        CustomsRecord re = (CustomsRecord) implr.getOne(queryRec);
+                        if (re == null){
+                            re = new CustomsRecord();
+                        }
                         re.setCustomsDeclarationId(tb.getId());
                         re.setContent(JSONObject.toJSONString(cd));
                         implr.saveOrUpdate(re);
                     }
                     tb.setContent(JSONObject.toJSONString(cd));
                     lists.add(tb);
+                }
+            }
+            return lists;
+        }else if ("2".equals(type)) {// 查询核注
+            Hezhu data = cc.toJavaObject(Hezhu.class);
+            if (oConvertUtils.isNotEmpty(data.getStart_time())) {
+                data.setStartTime(data.getStart_time().replace("-",""));
+            }
+            if (oConvertUtils.isNotEmpty(data.getEnd_time())) {
+                data.setEndTime(data.getEnd_time().replace("-",""));
+            }
+            if (oConvertUtils.isNotEmpty(data.getQryEntType())){
+                if("C".equals(data.getQryEntType())){
+                    data.setDclEtpsNm(company);
+                }else if("A".equals(data.getQryEntType())){
+                    data.setBizopEtpsNm(company);
+                }
+            }
+            ServiceImpl impl = (ServiceImpl) SpringContextUtils.getBean("hezhuServiceImpl");
+            ServiceImpl implr = (ServiceImpl) SpringContextUtils.getBean("hezhuDetailServiceImpl");
+            QueryWrapper<Hezhu> queryWrapper = QueryGenerator.initQueryWrapper(data, null);
+            if (oConvertUtils.isNotEmpty(data.getStartTime())) {
+                queryWrapper.ge("invt_dcl_time", data.getStartTime());
+            }
+            if (oConvertUtils.isNotEmpty(data.getEndTime())) {
+                queryWrapper.le("invt_dcl_time", data.getEndTime());
+            }
+            queryWrapper.first("select cd.*,cr.detail,cr.attachment from (");
+            queryWrapper.last(") cd left join hezhu_detail cr on cr.hezhu_id=cd.id");
+            List<Hezhu> lists = impl.list(queryWrapper);
+            if(oConvertUtils.isNotEmpty(data.getSelTradeCode()) && oConvertUtils.isNotEmpty(data.getEtpsCategory()) && oConvertUtils.isNotEmpty(data.getImpExpMarkCd())){
+                if (oConvertUtils.isNotEmpty(data.getBondInvtNo()) || oConvertUtils.isNotEmpty(data.getSeqNo())) {
+                    if ((lists.size() == 0 || "true".equals(data.getDetail())) && oConvertUtils.isNotEmpty(company)) {
+                        JSONObject canshu = new JSONObject() {{
+                            put("impExpMarkCd", data.getImpExpMarkCd());
+                            put("type", company);
+                            put("putrecName", data.getPutrecName());
+                            put("qryEntType", data.getQryEntType());
+                            put("selTradeCode", data.getSelTradeCode());
+                        }};
+                        if (oConvertUtils.isNotEmpty(data.getQueryType())){
+                            canshu.put("type", getCard(company+" "+data.getQueryType()));
+                        }
+                        if (checkSpeed(canshu)) {// 验证速率
+                            return "400001";
+                        } else {
+                            cardSpeedMap.put(canshu.get("type") + "", new Date());
+                        }
+                        canshu.remove("type");
+                        Object rs = common.hezhuQueryList(canshu);
+                        Map c = null;
+                        if (rs instanceof String) {
+                            return rs;
+                        }else if (rs != null){
+                            c = (Map) ((List) rs).get(0);
+                        }
+                        if (oConvertUtils.isEmpty(c)) {
+                            return null;
+                        }else if (oConvertUtils.isNotEmpty(c.get("e_code"))){
+                            return c.get("e_code");
+                        }
+                        Hezhu tb = new Hezhu();
+                        if(lists.size()!=0){
+                            if((lists.get(0).getListStat()+"").equals(c.get("listStat"))){
+                                return lists;
+                            }else{
+                                tb = lists.get(0);
+                            }
+                        }
+                        // 一一 set 进去
+                        tb.setSeqNo((String) c.get("seqNo"));
+                        tb.setBondInvtNo((String) c.get("bondInvtNo"));
+                        tb.setBondInvtTypeName((String) c.get("bondInvtTypeName"));
+                        tb.setPutrecNo((String) c.get("putrecNo"));
+                        tb.setDclTypecdName((String) c.get("dclTypecdName"));
+                        tb.setListStatName((String) c.get("listStatName"));
+                        tb.setVrfdedMarkcdName((String) c.get("vrfdedMarkcdName"));
+                        tb.setBizopEtpsNm((String) c.get("bizopEtpsNM"));
+                        tb.setImpExpMarkCd((String) c.get("impExpMarkCd"));
+                        tb.setRcvgdEtpsNm((String) c.get("rcvgdEtpsNM"));
+                        tb.setImpexpPortCdName((String) c.get("impexpPortCDName"));
+                        tb.setSupvModeCdName((String) c.get("supvModeCDName"));
+                        tb.setDclcusFlagName((String) c.get("dclcusFlagName"));
+                        tb.setInvtDclTime((String) c.get("invtDclTime"));
+                        tb.setBondInvtType((String) c.get("bondInvtType"));
+                        tb.setDclTypecd((String) c.get("dclTypecd"));
+                        tb.setListStat((String) c.get("listStat"));
+                        tb.setVrfdedMarkcd((String) c.get("vrfdedMarkcd"));
+                        tb.setImpexpPortCd((String) c.get("impexpPortCD"));
+                        tb.setSupvModeCd((String) c.get("supvModeCD"));
+                        tb.setDclcusFlag((String) c.get("dclcusFlag"));
+                        try{
+                            impl.saveOrUpdate(tb);
+                        }finally {
+
+                        }
+                        // 查询核注详情
+                        canshu.clear();
+                        canshu.put("type",company);
+                        canshu.put("seqNo",c.get("seqNo"));
+                        canshu.put("putrecNo",c.get("putrecNo"));
+                        canshu.put("selTradeCode",data.getSelTradeCode());
+                        common.waitRandom(3,6);
+                        Map detail = (Map) common.hezhuDetail(canshu);
+                        QueryWrapper<HezhuDetail> queryRec = new QueryWrapper<HezhuDetail>();
+                        queryRec.eq("hezhu_id", tb.getId());
+                        HezhuDetail re = (HezhuDetail) implr.getOne(queryRec);
+                        if (re == null){
+                            re = new HezhuDetail();
+                        }
+                        re.setHezhuId(tb.getId());
+                        tb.setDclEtpsNm(((Map) ((Map) detail.get("detail")).get("invtHeadType")).get("dclEtpsNm")+"");
+                        re.setDetail(JSONObject.toJSONString(detail.get("detail")));
+                        if(oConvertUtils.isNotEmpty(detail.get("attachment"))){
+                            re.setAttachment(JSONObject.toJSONString(detail.get("attachment")));
+                        }
+                        try{
+                            impl.saveOrUpdate(tb);
+                            implr.saveOrUpdate(re);
+                        }finally {
+
+                        }
+                        tb.setDetail(re.getDetail());
+                        tb.setAttachment(re.getAttachment());
+                        lists.add(tb);
+                    }
                 }
             }
             return lists;
@@ -669,7 +860,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                 squeryWrapper.eq("type", "18");
                 sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
                 String key = sysCookie.getCookie();
-                String res = common.nodeParse("MuData_KXC_COMMON", ds, key);
+                String res = CommonCipher.decryptWithFixedKey(ds,key);;
                 Map cd = JSONObject.parseObject(res);
                 cd = ((Map)((Map)((Map)cd.get("result")).get("data")).get("preDecHeadVo"));
                 tb.setUpdateTime(new Date());
@@ -975,26 +1166,15 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
         return dataNode;
     }
 
-    public static Map parseFile(JSONObject content,List pdfContent,List wordContent,List excelContent,List pdfs,List words,List excels){
-        Map mainData = new HashMap();
+    public static List parseWordFile(JSONObject content,List wordContent,List words,Map mainData){
         int goodStart = 0;
-        float fgoodStart = 0;
-        float goodBottom = 0;
         int goodStep = 0;
         List goodEndStr = new ArrayList();
         List goodsMuBan = new ArrayList();
         List goods = new ArrayList();
-
-        // pdf处理
-        List goodStepList = new ArrayList();
-        List goodStepMapList = new ArrayList();
-        List goodsMuBanPdf = new ArrayList();
-        List goodsTwo = new ArrayList();
-        int startNum = 0;
         String xuHao = "";
         Map<String, Integer> xuhao = new HashMap();
         //excel处理
-        List goodsThree = new ArrayList();
         for (int i = 0; i < wordContent.size(); i++) {
             int m = (int) wordContent.get(i);
             boolean stop = false;
@@ -1331,6 +1511,25 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                 }
             }
         }
+
+        return goods;
+    }
+    public static List parsePdfFile(JSONObject content,List pdfContent,List pdfs,Map mainData){
+        int goodStart = 0;
+        float fgoodStart = 0;
+        float goodBottom = 0;
+        List goodEndStr = new ArrayList();
+        List goods = new ArrayList();
+        // pdf处理
+        List goodStepList = new ArrayList();
+        List goodStepMapList = new ArrayList();
+        List goodsMuBanPdf = new ArrayList();
+        List goodsTwo = new ArrayList();
+        int startNum = 0;
+        String xuHao = "";
+        Map<String, Integer> xuhao = new HashMap();
+        //excel处理
+        List goodsThree = new ArrayList();
         List<String> ksValues = new ArrayList<>();
         for (int i = 0; i < pdfContent.size(); i++) {
             int m = (int) pdfContent.get(i);
@@ -1387,7 +1586,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                         Map location = (Map) dnMap.get("location");
                         float ltop = Float.valueOf(location.get("top") + "");
                         float lbottom = ltop + Float.valueOf(location.get("height") + "");
-                            if ("13".equals(content.get("gz" + m)) || "12".equals(content.get("gz" + m))) {// pdf 关键字  pdf 表格
+                        if ("13".equals(content.get("gz" + m)) || "12".equals(content.get("gz" + m))) {// pdf 关键字  pdf 表格
                             if (clfsList.contains("6") || clfsList.contains("12")) {// 处理方式是商品 箱号 代表接下来要循环拿取
                                 if ("12".equals(content.get("gz" + m))) {// pdf 表格
                                     if (contains(dn, content.get("jsks" + m) + "")) {
@@ -3792,10 +3991,20 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
             }
         }
 
+        return goodsTwo;
+    }
+    public static List parseExcelFile(JSONObject content,List excelContent,List excels,Map mainData){
+        int goodStart = 0;
+        List goodEndStr = new ArrayList();
+        List goodsMuBan = new ArrayList();
+        List goods = new ArrayList();
+
+        List goodsTwo = new ArrayList();
+        String xuHao = "";
+        Map<String, Integer> xuhao = new HashMap();
         //excel处理
-        goodsMuBan = new ArrayList();
-        xuhao.clear();
-        xuHao = "";
+        List goodsThree = new ArrayList();
+        //excel处理
         for (int i = 0; i < excelContent.size(); i++) {
             int m = (int) excelContent.get(i);
             boolean stop = false;
@@ -4483,13 +4692,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                 }
             }
         }
-        Map res = new HashMap();
-        res.put("goods", goods);
-
-        res.put("goodsTwo", goodsTwo);
-        res.put("goodsThree", goodsThree);
-        res.put("mainData", mainData);
-        return res;
+        return goodsThree;
     }
     @Override
     public Map getFileContent(List<String> files, JSONObject d) throws IOException, InterruptedException, ExecutionException {
@@ -4729,7 +4932,15 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
 //        System.out.println("=========================================================");
 //        System.out.println(deepseekResult);
 //        System.out.println("=========================================================");
-        Map res = parseFile(con,pdfContent,wordContent,excelContent,pdfs,words,excels);
+        Map mainData = new HashMap();
+        List goods = parseWordFile(con,wordContent,words,mainData);
+        List goodsTwo = parsePdfFile(con,pdfContent,pdfs,mainData);
+        List goodsThree = parseExcelFile(con,excelContent,excels,mainData);
+        Map res = new HashMap();
+        res.put("goods", goods);
+        res.put("goodsTwo", goodsTwo);
+        res.put("goodsThree", goodsThree);
+        res.put("mainData", mainData);
         res.put("temId", String.join(",", temId));
         res.put("deepseek", deepseekResult);
 
@@ -7183,7 +7394,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                 squeryWrapper.eq("type", "18");
                 sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
                 String key = sysCookie.getCookie();
-                String res = common.nodeParse("MuData_KXC_COMMON", ds, key);
+                String res = CommonCipher.decryptWithFixedKey(ds,key);;
                 Map cd = JSONObject.parseObject(res);
                 cd = ((Map)((Map)((Map)cd.get("result")).get("data")).get("preDecHeadVo"));
                 tb.setUpdateTime(new Date());
@@ -7419,7 +7630,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                         put("etps_category", data.getEtpsCategory());
                     }};
                     if(n!=0){
-                        common.waitRandom(120,150);
+                        common.waitRandom(10,15);
                     }else{
                         n +=1;
                     }
@@ -7548,7 +7759,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                                 squeryWrapper.eq("type", "18");
                                 sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
                                 String key = sysCookie.getCookie();
-                                String res = common.nodeParse("MuData_KXC_COMMON", dd, key);
+                                String res = CommonCipher.decryptWithFixedKey(dd,key);;
                                 cd = JSONObject.parseObject(res);
                                 if(oConvertUtils.isEmpty(cd.get("result"))){
                                     boolean flag = false;
@@ -7556,7 +7767,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                                         common.waitRandom(min,max);
                                         dd = common.customDetailQuery(canshu);
                                         // 解析数据
-                                        res = common.nodeParse("MuData_KXC_COMMON", dd, key);
+                                        res = CommonCipher.decryptWithFixedKey(dd,key);;
                                         cd = JSONObject.parseObject(res);
                                         if(oConvertUtils.isNotEmpty(cd.get("result"))){
                                             break;
@@ -7692,235 +7903,110 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
             Map<String, String> item2 = new HashMap<>();
             item2.put("impExpMarkCd", "I");
             listData.add(item2);
-//            for (List cc : weeklyDateRanges) {
-//                start_time = cc.get(0) + "";
-//                end_time = cc.get(1) + "";
-//                for (int p = 0; p < listData.size(); p++) {
-//                    Map d = (Map) listData.get(p);
-//                    String company = d.get("company")+"";
-//                    String finalStart_time = start_time;
-//                    int finalPageSize = pageSize;
-//                    String finalEnd_time = end_time;
-//                    Map canshu = new HashMap() {{
-//                        put("impExpMarkCd", d.get("impExpMarkCd"));
-//                        put("start_time", finalStart_time);
-//                        put("end_time", finalEnd_time);
-//                        put("pageSize", finalPageSize);
-//                        put("cookie_type", data.getCompany());
-//                        put("putrecName", data.getPutrecName());
-//                        put("qryEntType", data.getQryEntType());
-//                        put("selTradeCode", data.getSelTradeCode());
-//                    }};
-//                    if(n!=0){
-//                        common.waitRandom(120,150);
-//                    }else{
-//                        n +=1;
-//                    }
-//                    Object rs = common.hezhuQueryList(canshu);
-//                    List<Map> rows = (List<Map>) rs;
-//                    for (int i = 0; i < rows.size(); i++) {
-//                        Map c = rows.get(i);
-//                        QueryWrapper<Hezhu> queryWrapper = new QueryWrapper<Hezhu>();
-//                        queryWrapper.eq("seq_no", c.get("seqNo"));
-//                        Hezhu tb = (Hezhu) impl.getOne(queryWrapper);
-//                        Map cd = null;
-//                        String con = null;
-//                        CustomsRecord re = null;
-//                        if (tb!=null){
-//                            if((tb.getListStat() + "").equals(c.get("listStat"))){
-//                                continue;
-//                            }
-//                            QueryWrapper<HezhuDetail> queryRec = new QueryWrapper<HezhuDetail>();
-//                            queryRec.eq("hezhu_id", tb.getId());
-//                            re = (CustomsRecord) implr.getOne(queryRec);
-//                            if(re!=null){
-//                                con = re.getContent();
-//                            }else{
-//                                re = new CustomsRecord();
-//                            }
-//                        }
-//                        boolean must = false;
-//                        if (tb==null||con==null||("0".equals(tb.getStatus())&&"10".equals(c.get("cusDecStatus")))||("2".equals(tb.getStatus())&&con!=null&&"退单".equals(tb.getStatusName()))) { // 属于结关才会查询详情 或者tb为空
-//                            must = true;
-//                            String encryptString = c.get("encryptString") + "";
-//                            if(tb==null){
-//                                tb = new CustomsDeclaration();
-//                            }
-//                            tb.setCompany(company);
-//                            tb.setCusCiqNo(c.get("cusCiqNo")+"");
-//                            tb.setEntryId(c.get("entryId")+"");
-//                            if(oConvertUtils.isNotEmpty(c.get("consignorCname"))){
-//                                tb.setCname(c.get("consignorCname")+"");
-//                            }else if(oConvertUtils.isNotEmpty(c.get("consigneeCname"))){
-//                                tb.setCname(c.get("consigneeCname")+"");
-//                            }
-//                            if(oConvertUtils.isNotEmpty(c.get("cnsnTradeScc"))){
-//                                tb.setCcode(c.get("cnsnTradeScc")+"");
-//                            }else if(oConvertUtils.isNotEmpty(c.get("rcvgdTradeScc"))){
-//                                tb.setCcode(c.get("rcvgdTradeScc")+"");
-//                            }
-//                            if(c.get("billNo")!=null){
-//                                tb.setBillNo(c.get("billNo")+"");
-//                            }
-//                            if(c.get("iEDate")!=null){
-//                                tb.setIeDate(c.get("iEDate")+"");
-//                            }
-//                            if(c.get("supvModeCddeName")!=null){
-//                                tb.setCddeName(c.get("supvModeCddeName")+"");
-//                            }
-//                            if(c.get("contrNo")!=null){
-//                                tb.setContrNo(c.get("contrNo")+"");
-//                            }
-//                            if(c.get("goodsNum")!=null){
-//                                tb.setGoodsNum(c.get("goodsNum")+"");
-//                            }
-//                            if(c.get("trafName")!=null){
-//                                tb.setTrafName(c.get("trafName")+"");
-//                            }
-//                            if(c.get("cusVoyageNo")!=null){
-//                                tb.setCusVoNo(c.get("cusVoyageNo")+"");
-//                            }
-//                            if(c.get("cusDecStatusName")!=null){
-//                                tb.setStatusName(c.get("cusDecStatusName")+"");
-//                            }
-//                            if(c.get("chktstFlagName")!=null){
-//                                tb.setChFlagName(c.get("chktstFlagName")+"");
-//                            }
-//                            if(c.get("agentName")!=null){
-//                                tb.setAgentName(c.get("agentName")+"");
-//                            }
-//                            if(c.get("cusIEFlagName")!=null){
-//                                tb.setCusIeFlagName(c.get("cusIEFlagName")+"");
-//                            }
-//                            if(c.get("customMasterName")!=null){
-//                                tb.setCustomMasterName(c.get("customMasterName")+"");
-//                            }
-//                            if(c.get("despPortCodeName")!=null){
-//                                tb.setPortName(c.get("despPortCodeName")+"");
-//                            }
-//                            if(c.get("contaCount")!=null){
-//                                tb.setContaCount(c.get("contaCount")+"");
-//                            }
-//                            if(c.get("dDate")!=null){
-//                                tb.setDdate(DateUtils.parseDatetime(c.get("dDate")+" 00:00:00"));
-//                            }
-//                            try{
-//                                tb.setActionTime(new Date());
-//                                impl.saveOrUpdate(tb);
-//                                tbData = tb;
-//                            } catch (Exception e) {
-//                                e.printStackTrace();
-//                            }
-//                            //再查询报关详情
-//                            //先查询详情接口名字
-//                            ServiceImpl cimpl = (ServiceImpl) SpringContextUtils.getBean("sysCookieServiceImpl");
-//                            QueryWrapper<SysCookie> query = new QueryWrapper<SysCookie>();
-//                            query.eq("type", "19");
-//                            SysCookie sysCookie = (SysCookie) cimpl.getOne(query);
-//                            String url = sysCookie.getCookie();
-//                            canshu = new HashMap() {{
-//                                put("main_no", c.get("cusCiqNo"));
-//                                put("cookie_type", d.get("cookie_type"));
-//                                put("encryptString", encryptString);
-//                                put("url", url);
-//                            }};
-//                            common.waitRandom(min,max);
-//                            if(re==null){
-//                                re = new CustomsRecord();
-//                            }
-//                            String dd = common.customDetailQuery(canshu);
-//                            re.setCustomsDeclarationId(tb.getId());
-//                            // 解析数据
-//                            ServiceImpl simpl = (ServiceImpl) SpringContextUtils.getBean("sysCookieServiceImpl");
-//                            QueryWrapper<SysCookie> squeryWrapper = new QueryWrapper<SysCookie>();
-//                            squeryWrapper.eq("type", "18");
-//                            sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
-//                            String key = sysCookie.getCookie();
-//                            String res = common.nodeParse("MuData_KXC_COMMON", dd, key);
-//                            cd = JSONObject.parseObject(res);
-//                            if(oConvertUtils.isEmpty(cd.get("result"))){
-//                                boolean flag = false;
-//                                for (int j = 0; j < 1; j++) {
-//                                    common.waitRandom(min,max);
-//                                    dd = common.customDetailQuery(canshu);
-//                                    // 解析数据
-//                                    res = common.nodeParse("MuData_KXC_COMMON", dd, key);
-//                                    cd = JSONObject.parseObject(res);
-//                                    if(oConvertUtils.isNotEmpty(cd.get("result"))){
-//                                        break;
-//                                    }
-//                                    if(j==0){
-//                                        flag = true;
-//                                        Map er = new HashMap(){{
-//                                            put("title","DanYiCustomLiDaJob");
-//                                        }};
-//                                        er.put("content",tb.getId()+"========="+JSONObject.toJSONString(cd));
-//                                        common.sndEmail(er);
-//                                        continue;
-//                                    }
-//                                }
-//                                if(flag){
-//                                    continue;
-//                                }
-//                            }
-//                            cd = ((Map)((Map)((Map)cd.get("result")).get("data")).get("preDecHeadVo"));
-//                            con = JSONObject.toJSONString(cd);
-//                            re.setContent(con);
-//                            try{
-//                                implr.saveOrUpdate(re);
-//                            }finally {
-//
-//                            }
-//                        }
-//                        if (tb!=null&&(!((tb.getStatusName()+"")).equals(c.get("cusDecStatusName"))||must)){// 更新状态，并重新查询process
-//                            if(c.get("cusDecStatusName")!=null){
-//                                tb.setStatusName(c.get("cusDecStatusName")+"");
-//                            }
-//                            if(cd==null){
-//                                cd = JSONObject.parseObject(con);
-//                            }
-//                            cd.put("cusDecStatus",c.get("cusDecStatus"));
-//                            cd.put("cusDecStatusName",c.get("cusDecStatusName"));
-//                            // 查询报关回执
-//                            common.waitRandom(min,max);
-//                            canshu = new HashMap() {{
-//                                put("main_no", c.get("cusCiqNo"));
-//                                put("type", d.get("cookie_type"));
-//                            }};
-//                            Object r = common.baoguanhuizhi(JSONObject.parseObject(JSONObject.toJSONString(canshu)));
-//                            if(r!=null){
-//                                cd.put("process",JSONObject.toJSONString(r));
-//                                // 这个时候发送给平台触发
-//                                common.sendInspection((List) r,tb,impl);
-//                            }
-//                            re.setContent(JSONObject.toJSONString(cd));
-//                        }
-//                        try{
-//                            if (!"10".equals(c.get("cusDecStatus"))){
-//                                tb.setStatus("0");
-//                            }else{
-//                                tb.setStatus("1");
-//                            }
-//                            if("8".equals(c.get("cusDecStatus"))||"6".equals(c.get("cusDecStatus"))){ // 删单 退单
-//                                tb.setStatus("1");
-//                                tb.setUpdateBy("0");
-//                            }
-//                            if("10".equals(c.get("cusDecStatus"))){
-//                                tb.setActionTime(new Date());
-//                            }else{
-//                                if(oConvertUtils.isEmpty(tb.getActionTime())){
-//                                    tb.setActionTime(new Date());
-//                                }else{
-//                                    tb.setActionTime(new Date(tb.getActionTime().getTime() + 1000));
-//                                }
-//                            }
-//                            impl.saveOrUpdate(tb);
-//                            implr.saveOrUpdate(re);
-//                        }finally {
-//                        }
-//                    }
-//                }
-//            }
+            for (List cc : weeklyDateRanges) {
+                start_time = cc.get(0) + "";
+                end_time = cc.get(1) + "";
+                for (int p = 0; p < listData.size(); p++) {
+                    Map d = (Map) listData.get(p);
+                    String company = d.get("company")+"";
+                    String finalStart_time = start_time.replace("-","");
+                    int finalPageSize = pageSize;
+                    String finalEnd_time = end_time.replace("-","");
+                    Map canshu = new HashMap() {{
+                        put("impExpMarkCd", d.get("impExpMarkCd"));
+                        put("start_time", finalStart_time);
+                        put("end_time", finalEnd_time);
+                        put("pageSize", finalPageSize);
+                        put("cookie_type", data.getCompany());
+                        put("putrecName", data.getPutrecName());
+                        put("qryEntType", data.getQryEntType());
+                        put("selTradeCode", data.getSelTradeCode());
+                    }};
+                    if(n!=0){
+                        common.waitRandom(10,15);
+                    }else{
+                        n +=1;
+                    }
+                    Object rs = common.hezhuQueryList(canshu);
+                    if (rs==null){
+                        continue;
+                    }
+                    List<Map> rows = (List<Map>) rs;
+                    for (int i = 0; i < rows.size(); i++) {
+                        Map c = rows.get(i);
+                        QueryWrapper<Hezhu> queryWrapper = new QueryWrapper<Hezhu>();
+                        queryWrapper.eq("seq_no", c.get("seqNo"));
+                        Hezhu tb = (Hezhu) impl.getOne(queryWrapper);
+                        Map cd = null;
+                        HezhuDetail re = null;
+                        if (tb!=null){
+                            if((tb.getListStat() + "").equals(c.get("listStat"))){
+                                continue;
+                            }
+                            QueryWrapper<HezhuDetail> queryRec = new QueryWrapper<HezhuDetail>();
+                            queryRec.eq("hezhu_id", tb.getId());
+                            re = (HezhuDetail) implr.getOne(queryRec);
+                        }
+
+                        if (tb==null||re==null||"B".equals(c.get("listStat"))) { // 属于海关终审通过才会查询详情 或者tb为空
+                            if(tb==null){
+                                tb = new Hezhu();
+                            }
+                            if(re==null){
+                                re = new HezhuDetail();
+                            }
+                            // 一一 set 进去
+                            tb.setSeqNo((String) c.get("seqNo"));
+                            tb.setBondInvtNo((String) c.get("bondInvtNo"));
+                            tb.setBondInvtTypeName((String) c.get("bondInvtTypeName"));
+                            tb.setPutrecNo((String) c.get("putrecNo"));
+                            tb.setDclTypecdName((String) c.get("dclTypecdName"));
+                            tb.setListStatName((String) c.get("listStatName"));
+                            tb.setVrfdedMarkcdName((String) c.get("vrfdedMarkcdName"));
+                            tb.setBizopEtpsNm((String) c.get("bizopEtpsNM"));
+                            tb.setImpExpMarkCd((String) c.get("impExpMarkCd"));
+                            tb.setRcvgdEtpsNm((String) c.get("rcvgdEtpsNM"));
+                            tb.setImpexpPortCdName((String) c.get("impexpPortCDName"));
+                            tb.setSupvModeCdName((String) c.get("supvModeCDName"));
+                            tb.setDclcusFlagName((String) c.get("dclcusFlagName"));
+                            tb.setInvtDclTime((String) c.get("invtDclTime"));
+                            tb.setBondInvtType((String) c.get("bondInvtType"));
+                            tb.setDclTypecd((String) c.get("dclTypecd"));
+                            tb.setListStat((String) c.get("listStat"));
+                            tb.setVrfdedMarkcd((String) c.get("vrfdedMarkcd"));
+                            tb.setImpexpPortCd((String) c.get("impexpPortCD"));
+                            tb.setSupvModeCd((String) c.get("supvModeCD"));
+                            tb.setDclcusFlag((String) c.get("dclcusFlag"));
+                            try{
+                                impl.saveOrUpdate(tb);
+                            } catch (Exception e) {
+                                e.printStackTrace();
+                            }
+                            //再查询核注详情
+                            canshu = new HashMap() {{
+                                put("cookie_type", data.getCompany());
+                                put("seqNo", c.get("seqNo"));
+                                put("putrecNo", c.get("putrecNo"));
+                                put("selTradeCode", data.getSelTradeCode());
+                            }};
+                            common.waitRandom(min,max);
+                            re.setHezhuId(tb.getId());
+                            Map detail = (Map) common.hezhuDetail(canshu);
+                            tb.setDclEtpsNm(((Map) ((Map) detail.get("detail")).get("invtHeadType")).get("dclEtpsNm")+"");
+                            re.setDetail(JSONObject.toJSONString(detail.get("detail")));
+                            if(oConvertUtils.isNotEmpty(detail.get("attachment"))){
+                                re.setAttachment(JSONObject.toJSONString(detail.get("attachment")));
+                            }
+                            try{
+                                impl.saveOrUpdate(tb);
+                                implr.saveOrUpdate(re);
+                            }finally {
+
+                            }
+                        }
+                    }
+                }
+            }
         }catch (Exception e) {
             System.out.println("=======================");
             System.out.println(e.getMessage());
@@ -8106,10 +8192,7 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
                         Object rs = common.hezhuQueryList(canshu);
                         if (rs instanceof String) {
                             return rs;
-                        }
-                        if ("1".equals(d.get("tableFlag"))){
-                            total -= (int) rs;
-                        }else{
+                        }else if (rs != null){
                             total += (int) rs;
                         }
                     }
@@ -8138,10 +8221,24 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
         }
         if (total != 0){
             if ("1".equals(type)){
-                CompletableFuture.runAsync(() -> {
-                    System.out.println("异步执行");
-                    getTbDataSyncDetailOne(data);
-                });
+                // 查询数据库有多少条
+                ServiceImpl impl = (ServiceImpl) SpringContextUtils.getBean("customsDeclarationServiceImpl");
+                QueryWrapper<CustomsDeclaration> queryWrapper = QueryGenerator.initQueryWrapper(new CustomsDeclaration(), null);
+                if (oConvertUtils.isNotEmpty(data.getStartTime())) {
+                    queryWrapper.ge("ddate", data.getStartTime());
+                }
+                if (oConvertUtils.isNotEmpty(data.getEndTime())) {
+                    queryWrapper.le("ddate", data.getEndTime());
+                }
+                queryWrapper.eq("cname",data.getCompany());
+                queryWrapper.select("id");
+                List<CustomsDeclaration> lists = impl.list(queryWrapper);
+                if(lists.size()!=total){
+                    CompletableFuture.runAsync(() -> {
+                        System.out.println("异步执行");
+                        getTbDataSyncDetailOne(data);
+                    });
+                }
             }else if ("2".equals(type)){
                 CompletableFuture.runAsync(() -> {
                     System.out.println("异步执行");
@@ -8157,119 +8254,806 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
         if (request == null || StringUtils.isBlank(request.getCompany())) {
             throw new IllegalArgumentException("company不能为空");
         }
+        TaxDateRange dateRange = TaxDataSupport.buildDateRange(
+                request.getStartDate(),
+                request.getEndDate(),
+                LocalDate.now()
+        );
 
-        String speedKey = "tax:" + request.getCompany();
-        if (taxSyncSpeedMap.putIfAbsent(speedKey, new Date()) != null) {
-            JSONObject busyResponse = TaxDataSupport.buildResponseEnvelope(
-                    request.getCompany(),
-                    request.getStartDate(),
-                    request.getEndDate(),
-                    new ArrayList<TaxQueryItemResult>(),
-                    false,
-                    null
-            );
-            busyResponse.put("success", false);
-            busyResponse.put("message", "正在执行税单同步");
-            busyResponse.put("errors", Collections.singletonList("正在执行税单同步"));
-            return busyResponse;
+        String existingJobId = taxSyncCompanyJobMap.get(request.getCompany());
+        if (StringUtils.isNotBlank(existingJobId)) {
+            log.info("tax sync job busy, company={}, existingJobId={}", request.getCompany(), existingJobId);
+            JSONObject busy = buildTaxJobQueuedResponse(existingJobId, request);
+            busy.put("status", TAX_JOB_STATUS_RUNNING);
+            busy.put("message", "正在执行税单同步");
+            return busy;
         }
 
+        TaxSyncJob taxJob = new TaxSyncJob();
+        taxJob.setCompany(request.getCompany());
+        taxJob.setStartDate(dateRange.getStartDate());
+        taxJob.setEndDate(dateRange.getEndDate());
+        taxJob.setSaveFile(request.getSaveFile() == null || request.getSaveFile());
+        taxJob.setStatus(TAX_JOB_STATUS_QUEUED);
+        taxJob.setCurrentStage("queued");
+        taxJob.setMainTaskTotal(0);
+        taxJob.setMainTaskCompleted(0);
+        taxJob.setRowTotal(0);
+        taxJob.setRowCompleted(0);
+        taxJob.setFileSaved(false);
+        taxJob.setCreateTime(new Date());
+        taxJob.setUpdateTime(new Date());
+        taxSyncJobMapper.insert(taxJob);
+        String jobId = taxJob.getId();
+
+        if (StringUtils.isBlank(jobId)) {
+            throw new IllegalStateException("创建税单异步任务失败");
+        }
+        log.info("tax sync job created, jobId={}, company={}, dateRange={}~{}, saveFile={}",
+                jobId, request.getCompany(), dateRange.getStartDate(), dateRange.getEndDate(), taxJob.getSaveFile());
+
+        List<TaxQueryTask> queryTasks = TaxDataSupport.buildQueryTasks(request, dateRange);
+        for (TaxQueryTask queryTask : queryTasks) {
+            TaxSyncTaskRecord taskRecord = new TaxSyncTaskRecord();
+            taskRecord.setJobId(jobId);
+            taskRecord.setExtendField3(queryTask.getExtendField3());
+            taskRecord.setTaxCategoryName(queryTask.getTaxCategoryName());
+            taskRecord.setStatusType(queryTask.getStatusType());
+            taskRecord.setStatusName(queryTask.getStatusName());
+            taskRecord.setSourceUrl(queryTask.getSourceUrl());
+            taskRecord.setDateFieldStart(queryTask.getDateStartField());
+            taskRecord.setDateFieldEnd(queryTask.getDateEndField());
+            taskRecord.setTaskStatus(TAX_TASK_STATUS_QUEUED);
+            taskRecord.setRowTotal(0);
+            taskRecord.setRowCompleted(0);
+            taskRecord.setCreateTime(new Date());
+            taskRecord.setUpdateTime(new Date());
+            taxSyncTaskRecordMapper.insert(taskRecord);
+        }
+
+        taxJob.setMainTaskTotal(queryTasks.size());
+        taxJob.setUpdateTime(new Date());
+        taxSyncJobMapper.updateById(taxJob);
+        taxSyncCompanyJobMap.put(request.getCompany(), jobId);
+        taxSyncSpeedMap.put("tax:" + request.getCompany(), new Date());
+        log.info("tax sync job submitted, jobId={}, company={}, taskCount={}", jobId, request.getCompany(), queryTasks.size());
+        ThreadPoolManager.getExecutor().submit(() -> runTaxSyncJob(jobId));
+        return buildTaxJobQueuedResponse(jobId, request);
+    }
+
+    @Override
+    public Object getTaxDataStatus(String jobId) throws Exception {
+        if (StringUtils.isBlank(jobId)) {
+            throw new IllegalArgumentException("jobId不能为空");
+        }
+        TaxSyncJob job = taxSyncJobMapper.selectById(jobId);
+        if (job == null) {
+            throw new IllegalArgumentException("job not found: " + jobId);
+        }
+        List<TaxSyncTaskRecord> tasks = listTaskRecords(jobId);
+        log.info("tax sync status queried, jobId={}, status={}, stage={}, main={}/{}, detail={}/{}",
+                job.getId(), job.getStatus(), job.getCurrentStage(),
+                safeInt(job.getMainTaskCompleted()), safeInt(job.getMainTaskTotal()),
+                safeInt(job.getRowCompleted()), safeInt(job.getRowTotal()));
+        return buildTaxJobStatusResponse(job, tasks);
+    }
+
+    @Override
+    public Object getTaxDataResult(String jobId, String sourceUrl, String extendField3, Integer pageNo, Integer pageSize) throws Exception {
+        if (StringUtils.isBlank(jobId)) {
+            throw new IllegalArgumentException("jobId不能为空");
+        }
+        if (StringUtils.isBlank(sourceUrl) || StringUtils.isBlank(extendField3)) {
+            throw new IllegalArgumentException("sourceUrl和extendField3不能为空");
+        }
+        TaxSyncJob job = taxSyncJobMapper.selectById(jobId);
+        if (job == null) {
+            throw new IllegalArgumentException("job not found: " + jobId);
+        }
+        TaxSyncTaskRecord task = findTaskRecord(jobId, sourceUrl, extendField3);
+        if (task == null) {
+            throw new IllegalArgumentException("task not found");
+        }
+
+        int resolvedPageNo = pageNo == null || pageNo < 1 ? 1 : pageNo;
+        int resolvedPageSize = pageSize == null || pageSize < 1 ? TAX_RESULT_DEFAULT_PAGE_SIZE : pageSize;
+        resolvedPageSize = Math.min(resolvedPageSize, TAX_RESULT_MAX_PAGE_SIZE);
+
+        Page<TaxSyncRow> page = new Page<TaxSyncRow>(resolvedPageNo, resolvedPageSize);
+        QueryWrapper<TaxSyncRow> rowWrapper = new QueryWrapper<TaxSyncRow>();
+        rowWrapper.eq("job_id", jobId);
+        rowWrapper.eq("source_url", sourceUrl);
+        rowWrapper.eq("extend_field3", extendField3);
+        rowWrapper.orderByAsc("row_no");
+        Page<TaxSyncRow> rowPage = taxSyncRowMapper.selectPage(page, rowWrapper);
+
+        task.setRowTotal((int) rowPage.getTotal());
+        log.info("tax sync result queried, jobId={}, sourceUrl={}, extendField3={}, pageNo={}, pageSize={}, total={}, returned={}",
+                jobId, sourceUrl, extendField3, resolvedPageNo, resolvedPageSize, rowPage.getTotal(), rowPage.getRecords().size());
+        return buildTaxJobResultPage(job, task, rowPage.getRecords(), resolvedPageNo, resolvedPageSize);
+    }
+
+    protected JSONObject buildTaxJobQueuedResponse(String jobId, TaxDataRequest request) {
+        JSONObject dateRange = new JSONObject();
+        dateRange.put("startDate", request.getStartDate());
+        dateRange.put("endDate", request.getEndDate());
+        JSONObject response = new JSONObject();
+        response.put("jobId", jobId);
+        response.put("status", TAX_JOB_STATUS_QUEUED);
+        response.put("company", request.getCompany());
+        response.put("dateRange", dateRange);
+        response.put("message", "job created");
+        return response;
+    }
+
+    protected JSONObject buildTaxJobStatusResponse(TaxSyncJob job, List<TaxSyncTaskRecord> tasks) {
+        JSONObject response = new JSONObject();
+        response.put("jobId", job.getId());
+        response.put("status", job.getStatus());
+        response.put("company", job.getCompany());
+        response.put("currentStage", job.getCurrentStage());
+        response.put("mainTaskTotal", safeInt(job.getMainTaskTotal()));
+        response.put("mainTaskCompleted", safeInt(job.getMainTaskCompleted()));
+        response.put("rowTotal", safeInt(job.getRowTotal()));
+        response.put("rowCompleted", safeInt(job.getRowCompleted()));
+        response.put("errorMessage", job.getErrorMessage());
+        response.put("fileSaved", Boolean.TRUE.equals(job.getFileSaved()));
+        response.put("filePath", job.getFilePath());
+
+        JSONArray taskArray = new JSONArray();
+        for (TaxSyncTaskRecord task : tasks) {
+            JSONObject taskJson = new JSONObject();
+            taskJson.put("sourceUrl", task.getSourceUrl());
+            taskJson.put("extendField3", task.getExtendField3());
+            taskJson.put("statusType", task.getStatusType());
+            taskJson.put("statusName", task.getStatusName());
+            taskJson.put("taskStatus", task.getTaskStatus());
+            taskJson.put("rowTotal", safeInt(task.getRowTotal()));
+            taskJson.put("rowCompleted", safeInt(task.getRowCompleted()));
+            taskJson.put("errorMessage", task.getErrorMessage());
+            taskArray.add(taskJson);
+        }
+        response.put("tasks", taskArray);
+        return response;
+    }
+
+    protected JSONObject buildTaxJobResultPage(TaxSyncJob job, TaxSyncTaskRecord task, List<TaxSyncRow> rows, int pageNo, int pageSize) {
+        JSONArray rowArray = new JSONArray();
+        for (TaxSyncRow row : rows) {
+            if (StringUtils.isBlank(row.getRowJson())) {
+                rowArray.add(new JSONObject());
+                continue;
+            }
+            try {
+                rowArray.add(JSONObject.parseObject(row.getRowJson()));
+            } catch (Exception e) {
+                JSONObject bad = new JSONObject();
+                bad.put("rowParseError", e.getMessage());
+                bad.put("raw", row.getRowJson());
+                rowArray.add(bad);
+            }
+        }
+
+        JSONObject pageJson = new JSONObject();
+        pageJson.put("pageNo", pageNo);
+        pageJson.put("pageSize", pageSize);
+        pageJson.put("total", safeInt(task.getRowTotal()));
+
+        JSONObject data = new JSONObject();
+        data.put("rows", rowArray);
+        data.put("total", safeInt(task.getRowTotal()));
+
+        JSONObject response = new JSONObject();
+        response.put("jobId", job.getId());
+        response.put("status", job.getStatus());
+        response.put("company", job.getCompany());
+        response.put("sourceUrl", task.getSourceUrl());
+        response.put("extendField3", task.getExtendField3());
+        response.put("statusType", task.getStatusType());
+        response.put("statusName", task.getStatusName());
+        response.put("taxCategoryName", task.getTaxCategoryName());
+        response.put("page", pageJson);
+        response.put("data", data);
+        return response;
+    }
+
+    private void runTaxSyncJob(String jobId) {
+        TaxSyncJob job = taxSyncJobMapper.selectById(jobId);
+        if (job == null) {
+            return;
+        }
+
+        List<String> errors = new ArrayList<String>();
+        int mainCompleted = 0;
+        int totalRows = 0;
+        int completedRows = 0;
         try {
-            TaxDateRange dateRange = TaxDataSupport.buildDateRange(
-                    request.getStartDate(),
-                    request.getEndDate(),
-                    LocalDate.now()
-            );
-            List<TaxQueryTask> tasks = TaxDataSupport.buildQueryTasks(request, dateRange);
-            List<TaxQueryItemResult> items = new ArrayList<TaxQueryItemResult>();
-            List<String> errors = new ArrayList<String>();
-            String cookieType = getCard(request.getCompany());
+            List<TaxSyncTaskRecord> taskRecords = listTaskRecords(jobId);
+            job.setStatus(TAX_JOB_STATUS_RUNNING);
+            job.setCurrentStage("main");
+            job.setMainTaskTotal(taskRecords.size());
+            job.setMainTaskCompleted(0);
+            job.setRowTotal(0);
+            job.setRowCompleted(0);
+            job.setUpdateTime(new Date());
+            taxSyncJobMapper.updateById(job);
+            log.info("tax sync job running, jobId={}, company={}, taskCount={}", jobId, job.getCompany(), taskRecords.size());
 
-            for (TaxQueryTask task : tasks) {
-                TaxQueryItemResult item = new TaxQueryItemResult();
-                item.setExtendField3(task.getExtendField3());
-                item.setTaxCategoryName(task.getTaxCategoryName());
-                item.setStatusType(task.getStatusType());
-                item.setStatusName(task.getStatusName());
-                item.setSourceUrl(task.getSourceUrl());
-                item.setDateFieldStart(task.getDateStartField());
-                item.setDateFieldEnd(task.getDateEndField());
-
-                try {
-                    JSONObject fromCondition = TaxDataSupport.buildTaxFromCondition(
-                            task,
-                            dateRange.getStartDate(),
-                            dateRange.getEndDate()
-                    );
-                    Map queryData = new HashMap();
-                    queryData.put("cookie_type", cookieType);
-                    queryData.put("task", task);
-                    queryData.put("fromCondition", fromCondition);
-                    queryData.put("timestamp", System.currentTimeMillis());
-
-                    String encrypted = common.taxQuery(queryData);
-                    String decrypted = decryptTaxPayload(encrypted);
-                    item.setData(parseTaxPayload(decrypted));
-                } catch (Exception e) {
-                    String message = buildTaxItemError(task, e);
-                    item.setError(message);
-                    errors.add(message);
-                }
-                items.add(item);
+            String cookieType = getCard(job.getCompany());
+            if (StringUtils.isBlank(cookieType)) {
+                throw new IllegalStateException("cookie type not found for company: " + job.getCompany());
             }
 
-            JSONObject response = TaxDataSupport.buildResponseEnvelope(
-                    request.getCompany(),
-                    dateRange.getStartDate(),
-                    dateRange.getEndDate(),
-                    items,
-                    false,
-                    null
-            );
-
-            boolean shouldSaveFile = request.getSaveFile() == null || request.getSaveFile();
-            if (shouldSaveFile) {
+            for (TaxSyncTaskRecord taskRecord : taskRecords) {
+                log.info("tax sync main stage task started, jobId={}, sourceUrl={}, extendField3={}, statusType={}",
+                        jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), taskRecord.getStatusType());
+                taskRecord.setTaskStatus(TAX_TASK_STATUS_RUNNING);
+                taskRecord.setUpdateTime(new Date());
+                taxSyncTaskRecordMapper.updateById(taskRecord);
                 try {
-                    String filePath = saveTaxSnapshot(request.getCompany(), response);
-                    response.put("fileSaved", true);
-                    response.put("filePath", filePath);
+                    TaxQueryTask task = toTaxQueryTask(taskRecord);
+                    JSONObject fromCondition = TaxDataSupport.buildTaxFromCondition(task, job.getStartDate(), job.getEndDate());
+                    JSONObject payload = queryPagedTaxPayload(cookieType, task, fromCondition);
+                    JSONObject unSafeBusinessData = payload == null ? null : payload.getJSONObject("unSafeBusinessData");
+                    JSONArray rows = unSafeBusinessData == null ? new JSONArray() : unSafeBusinessData.getJSONArray("rows");
+                    if (rows == null) {
+                        rows = new JSONArray();
+                    }
+                    saveTaskRows(jobId, taskRecord, rows);
+
+                    int rowCount = rows.size();
+                    taskRecord.setRowTotal(rowCount);
+                    taskRecord.setRowCompleted(0);
+                    taskRecord.setTaskStatus(TAX_TASK_STATUS_MAIN_DONE);
+                    taskRecord.setUpdateTime(new Date());
+                    taxSyncTaskRecordMapper.updateById(taskRecord);
+
+                    mainCompleted++;
+                    totalRows += rowCount;
+                    job.setMainTaskCompleted(mainCompleted);
+                    job.setRowTotal(totalRows);
+                    job.setUpdateTime(new Date());
+                    taxSyncJobMapper.updateById(job);
+                    log.info("tax sync main stage task finished, jobId={}, sourceUrl={}, extendField3={}, fetchedRows={}, mainProgress={}/{}",
+                            jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), rowCount, mainCompleted, taskRecords.size());
                 } catch (Exception e) {
-                    errors.add("snapshot save failed: " + e.getMessage());
+                    taskRecord.setTaskStatus(TAX_TASK_STATUS_FAILED);
+                    taskRecord.setErrorMessage(buildTaxItemError(toTaxQueryTask(taskRecord), e));
+                    taskRecord.setUpdateTime(new Date());
+                    taxSyncTaskRecordMapper.updateById(taskRecord);
+                    errors.add(taskRecord.getErrorMessage());
+                    log.error("tax sync main stage task failed, jobId={}, sourceUrl={}, extendField3={}",
+                            jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), e);
                 }
             }
 
-            response.put("errors", errors);
-            response.put("success", errors.size() < items.size());
-            if (errors.isEmpty()) {
-                response.put("message", "success");
-            } else if (errors.size() == items.size()) {
-                response.put("message", "all tax queries failed");
+            job.setCurrentStage("detail");
+            job.setUpdateTime(new Date());
+            taxSyncJobMapper.updateById(job);
+            log.info("tax sync detail stage started, jobId={}, totalRows={}", jobId, totalRows);
+
+            Map<String, JSONArray> detailCache = new HashMap<String, JSONArray>();
+            Map<String, JSONArray> categoryCache = new HashMap<String, JSONArray>();
+            Map<String, JSONArray> subCache = new HashMap<String, JSONArray>();
+            List<TaxSyncTaskRecord> detailTasks = listTaskRecords(jobId);
+            for (TaxSyncTaskRecord taskRecord : detailTasks) {
+                if (TAX_TASK_STATUS_FAILED.equals(taskRecord.getTaskStatus())) {
+                    continue;
+                }
+                try {
+                    List<TaxSyncRow> taskRows = listTaskRows(jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3());
+                    int taskCompleted = 0;
+                    int taskErrorCount = 0;
+                    boolean rowPartial = false;
+                    log.info("tax sync detail task started, jobId={}, sourceUrl={}, extendField3={}, rows={}",
+                            jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), taskRows.size());
+                    for (TaxSyncRow taskRow : taskRows) {
+                        JSONObject rowJson = StringUtils.isBlank(taskRow.getRowJson())
+                                ? new JSONObject()
+                                : JSONObject.parseObject(taskRow.getRowJson());
+                        enrichTaxRowWithDetails(cookieType, taskRecord, rowJson, detailCache, categoryCache, subCache);
+                        taskRow.setRowJson(rowJson.toJSONString());
+                        if (rowJson.containsKey("taxDetailError") || rowJson.containsKey("taxCategoryError")) {
+                            rowPartial = true;
+                            taskErrorCount++;
+                            taskRow.setRowStatus(TAX_TASK_STATUS_PARTIAL);
+                            taskRow.setErrorMessage(extractRowError(rowJson));
+                            errors.add(taskRecord.getSourceUrl() + " row " + taskRow.getRowNo() + " failed: " + taskRow.getErrorMessage());
+                        } else {
+                            taskRow.setRowStatus(TAX_TASK_STATUS_SUCCESS);
+                            taskRow.setErrorMessage(null);
+                        }
+                        taskRow.setUpdateTime(new Date());
+                        taxSyncRowMapper.updateById(taskRow);
+
+                        taskCompleted++;
+                        completedRows++;
+                        taskRecord.setRowCompleted(taskCompleted);
+                        taskRecord.setUpdateTime(new Date());
+                        taxSyncTaskRecordMapper.updateById(taskRecord);
+                        job.setRowCompleted(completedRows);
+                        job.setUpdateTime(new Date());
+                        taxSyncJobMapper.updateById(job);
+
+                        if (taskCompleted % TAX_DETAIL_PROGRESS_LOG_INTERVAL == 0 || taskCompleted == taskRows.size()) {
+                            log.info("tax sync detail task progress, jobId={}, sourceUrl={}, extendField3={}, taskProgress={}/{}, jobDetailProgress={}/{}",
+                                    jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(),
+                                    taskCompleted, taskRows.size(), completedRows, totalRows);
+                        }
+                    }
+                    taskRecord.setTaskStatus(rowPartial ? TAX_TASK_STATUS_PARTIAL : TAX_TASK_STATUS_SUCCESS);
+                    taskRecord.setUpdateTime(new Date());
+                    taxSyncTaskRecordMapper.updateById(taskRecord);
+                    log.info("tax sync detail task finished, jobId={}, sourceUrl={}, extendField3={}, status={}, errors={}",
+                            jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), taskRecord.getTaskStatus(), taskErrorCount);
+                } catch (Exception e) {
+                    taskRecord.setTaskStatus(TAX_TASK_STATUS_PARTIAL);
+                    taskRecord.setErrorMessage(e.getMessage());
+                    taskRecord.setUpdateTime(new Date());
+                    taxSyncTaskRecordMapper.updateById(taskRecord);
+                    errors.add(taskRecord.getSourceUrl() + " detail failed: " + e.getMessage());
+                    log.error("tax sync detail task failed, jobId={}, sourceUrl={}, extendField3={}",
+                            jobId, taskRecord.getSourceUrl(), taskRecord.getExtendField3(), e);
+                }
+            }
+
+            String finalStatus;
+            if (mainCompleted == 0) {
+                finalStatus = TAX_JOB_STATUS_FAILED;
+            } else if (errors.isEmpty()) {
+                finalStatus = TAX_JOB_STATUS_SUCCESS;
             } else {
-                response.put("message", "partial success");
+                finalStatus = TAX_JOB_STATUS_PARTIAL;
             }
-            return response;
+            job.setStatus(finalStatus);
+            job.setCurrentStage("done");
+            job.setErrorMessage(StringUtils.join(errors, " | "));
+
+            if (Boolean.TRUE.equals(job.getSaveFile())) {
+                try {
+                    JSONObject snapshotResponse = buildJobSnapshotPayload(job, listTaskRecords(jobId));
+                    String filePath = saveTaxSnapshot(job.getCompany(), snapshotResponse);
+                    job.setFileSaved(true);
+                    job.setFilePath(filePath);
+                } catch (Exception saveEx) {
+                    errors.add("snapshot save failed: " + saveEx.getMessage());
+                    job.setErrorMessage(StringUtils.join(errors, " | "));
+                    job.setFileSaved(false);
+                }
+            }
+            job.setUpdateTime(new Date());
+            taxSyncJobMapper.updateById(job);
+            log.info("tax sync job finished, jobId={}, company={}, status={}, main={}/{}, detail={}/{}, errors={}, fileSaved={}, filePath={}",
+                    jobId, job.getCompany(), job.getStatus(),
+                    safeInt(job.getMainTaskCompleted()), safeInt(job.getMainTaskTotal()),
+                    safeInt(job.getRowCompleted()), safeInt(job.getRowTotal()),
+                    errors.size(), Boolean.TRUE.equals(job.getFileSaved()), job.getFilePath());
+        } catch (Exception e) {
+            job.setStatus(TAX_JOB_STATUS_FAILED);
+            job.setCurrentStage("done");
+            job.setErrorMessage(e.getMessage());
+            job.setUpdateTime(new Date());
+            taxSyncJobMapper.updateById(job);
+            log.error("tax sync job failed, jobId={}, company={}", jobId, job.getCompany(), e);
         } finally {
-            taxSyncSpeedMap.remove(speedKey);
+            taxSyncCompanyJobMap.remove(job.getCompany());
+            taxSyncSpeedMap.remove("tax:" + job.getCompany());
+            log.info("tax sync job cleanup done, jobId={}, company={}", jobId, job.getCompany());
         }
     }
 
-    private String decryptTaxPayload(String encrypted) throws Exception {
+    private void saveTaskRows(String jobId, TaxSyncTaskRecord taskRecord, JSONArray rows) {
+        QueryWrapper<TaxSyncRow> deleteWrapper = new QueryWrapper<TaxSyncRow>();
+        deleteWrapper.eq("job_id", jobId);
+        deleteWrapper.eq("source_url", taskRecord.getSourceUrl());
+        deleteWrapper.eq("extend_field3", taskRecord.getExtendField3());
+        taxSyncRowMapper.delete(deleteWrapper);
+
+        for (int i = 0; i < rows.size(); i++) {
+            Object rowObj = rows.get(i);
+            JSONObject rowJson = rowObj instanceof JSONObject ? (JSONObject) rowObj : JSONObject.parseObject(JSON.toJSONString(rowObj));
+            TaxSyncRow row = new TaxSyncRow();
+            row.setJobId(jobId);
+            row.setTaskId(taskRecord.getId());
+            row.setSourceUrl(taskRecord.getSourceUrl());
+            row.setExtendField3(taskRecord.getExtendField3());
+            row.setStatusType(taskRecord.getStatusType());
+            row.setRowNo(i + 1);
+            row.setTaxHeadSeqNo(rowJson.getString("taxHeadSeqNo"));
+            row.setSwTaxId(rowJson.getString("swTaxId"));
+            row.setRowJson(rowJson.toJSONString());
+            row.setRowStatus(TAX_TASK_STATUS_MAIN_DONE);
+            row.setCreateTime(new Date());
+            row.setUpdateTime(new Date());
+            taxSyncRowMapper.insert(row);
+        }
+    }
+
+    private JSONObject buildJobSnapshotPayload(TaxSyncJob job, List<TaxSyncTaskRecord> taskRecords) {
+        List<TaxQueryItemResult> items = new ArrayList<TaxQueryItemResult>();
+        List<String> errors = new ArrayList<String>();
+        for (TaxSyncTaskRecord taskRecord : taskRecords) {
+            TaxQueryItemResult item = new TaxQueryItemResult();
+            item.setExtendField3(taskRecord.getExtendField3());
+            item.setTaxCategoryName(taskRecord.getTaxCategoryName());
+            item.setStatusType(taskRecord.getStatusType());
+            item.setStatusName(taskRecord.getStatusName());
+            item.setSourceUrl(taskRecord.getSourceUrl());
+            item.setDateFieldStart(taskRecord.getDateFieldStart());
+            item.setDateFieldEnd(taskRecord.getDateFieldEnd());
+            if (StringUtils.isNotBlank(taskRecord.getErrorMessage())) {
+                item.setError(taskRecord.getErrorMessage());
+                errors.add(taskRecord.getErrorMessage());
+            }
+            JSONObject data = new JSONObject();
+            JSONArray rowJsonArray = new JSONArray();
+            List<TaxSyncRow> rows = listTaskRows(job.getId(), taskRecord.getSourceUrl(), taskRecord.getExtendField3());
+            for (TaxSyncRow row : rows) {
+                if (StringUtils.isBlank(row.getRowJson())) {
+                    rowJsonArray.add(new JSONObject());
+                } else {
+                    rowJsonArray.add(JSONObject.parseObject(row.getRowJson()));
+                }
+            }
+            data.put("total", safeInt(taskRecord.getRowTotal()));
+            data.put("rows", rowJsonArray);
+            JSONObject payload = new JSONObject();
+            payload.put("errCode", "100");
+            payload.put("unSafeBusinessData", data);
+            item.setData(payload);
+            items.add(item);
+        }
+        JSONObject snapshot = TaxDataSupport.buildResponseEnvelope(job.getCompany(), job.getStartDate(), job.getEndDate(), items, false, null);
+        snapshot.put("errors", errors);
+        snapshot.put("success", TAX_JOB_STATUS_SUCCESS.equals(job.getStatus()) || TAX_JOB_STATUS_PARTIAL.equals(job.getStatus()));
+        snapshot.put("message", errors.isEmpty() ? "success" : "partial success");
+        return snapshot;
+    }
+
+    private TaxSyncTaskRecord findTaskRecord(String jobId, String sourceUrl, String extendField3) {
+        QueryWrapper<TaxSyncTaskRecord> wrapper = new QueryWrapper<TaxSyncTaskRecord>();
+        wrapper.eq("job_id", jobId);
+        wrapper.eq("source_url", sourceUrl);
+        wrapper.eq("extend_field3", extendField3);
+        wrapper.last("limit 1");
+        return taxSyncTaskRecordMapper.selectOne(wrapper);
+    }
+
+    private List<TaxSyncTaskRecord> listTaskRecords(String jobId) {
+        QueryWrapper<TaxSyncTaskRecord> wrapper = new QueryWrapper<TaxSyncTaskRecord>();
+        wrapper.eq("job_id", jobId);
+        wrapper.orderByAsc("create_time");
+        return taxSyncTaskRecordMapper.selectList(wrapper);
+    }
+
+    private List<TaxSyncRow> listTaskRows(String jobId, String sourceUrl, String extendField3) {
+        QueryWrapper<TaxSyncRow> wrapper = new QueryWrapper<TaxSyncRow>();
+        wrapper.eq("job_id", jobId);
+        wrapper.eq("source_url", sourceUrl);
+        wrapper.eq("extend_field3", extendField3);
+        wrapper.orderByAsc("row_no");
+        return taxSyncRowMapper.selectList(wrapper);
+    }
+
+    private TaxQueryTask toTaxQueryTask(TaxSyncTaskRecord taskRecord) {
+        TaxQueryTask task = new TaxQueryTask();
+        task.setExtendField3(taskRecord.getExtendField3());
+        task.setTaxCategoryName(taskRecord.getTaxCategoryName());
+        task.setStatusType(taskRecord.getStatusType());
+        task.setStatusName(taskRecord.getStatusName());
+        task.setSourceUrl(taskRecord.getSourceUrl());
+        task.setDateStartField(taskRecord.getDateFieldStart());
+        task.setDateEndField(taskRecord.getDateFieldEnd());
+        return task;
+    }
+
+    private void enrichTaxRowWithDetails(String cookieType, TaxSyncTaskRecord taskRecord, JSONObject row,
+                                         Map<String, JSONArray> detailCache, Map<String, JSONArray> categoryCache,
+                                         Map<String, JSONArray> subCache) {
+        attachTaxDetailRows(cookieType, row, detailCache);
+        if (StringUtils.equals("paid", taskRecord.getStatusType())) {
+            attachTaxCategoryRows(cookieType, row, categoryCache, subCache);
+        }
+    }
+
+    private int safeInt(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private String extractRowError(JSONObject row) {
+        if (row == null) {
+            return null;
+        }
+        if (StringUtils.isNotBlank(row.getString("taxCategoryError"))) {
+            return row.getString("taxCategoryError");
+        }
+        if (StringUtils.isNotBlank(row.getString("taxDetailError"))) {
+            return row.getString("taxDetailError");
+        }
+        return null;
+    }
+
+    protected JSONObject queryPagedTaxPayload(String cookieType, TaxQueryTask task, JSONObject fromCondition) throws Exception {
+        JSONObject firstPage = fetchTaxPage(cookieType, task, fromCondition, TAX_PAGE_SIZE, 0);
+        if (firstPage == null) {
+            return new JSONObject();
+        }
+
+        JSONObject unSafeBusinessData = firstPage.getJSONObject("unSafeBusinessData");
+        if (unSafeBusinessData == null) {
+            return firstPage;
+        }
+
+        JSONArray aggregatedRows = new JSONArray();
+        JSONArray firstRows = unSafeBusinessData.getJSONArray("rows");
+        if (firstRows != null) {
+            aggregatedRows.addAll(firstRows);
+        }
+
+        int total = unSafeBusinessData.getIntValue("total");
+        if (total <= aggregatedRows.size()) {
+            return firstPage;
+        }
+        if (total > 0 && aggregatedRows.isEmpty()) {
+            throw new IllegalStateException("tax page returned empty rows at offset=0");
+        }
+
+        for (int offset = TAX_PAGE_SIZE; offset < total; offset += TAX_PAGE_SIZE) {
+            JSONObject pagePayload = fetchTaxPage(cookieType, task, fromCondition, TAX_PAGE_SIZE, offset);
+            JSONObject pageData = pagePayload == null ? null : pagePayload.getJSONObject("unSafeBusinessData");
+            JSONArray pageRows = pageData == null ? null : pageData.getJSONArray("rows");
+            if (pageRows == null || pageRows.isEmpty()) {
+                throw new IllegalStateException("tax page returned empty rows at offset=" + offset);
+            }
+            aggregatedRows.addAll(pageRows);
+        }
+
+        unSafeBusinessData.put("rows", aggregatedRows);
+        unSafeBusinessData.put("total", total);
+        return firstPage;
+    }
+
+    protected void enrichTaxPayloadWithDetails(String cookieType, TaxQueryTask task, JSONObject payload) throws Exception {
+        JSONObject unSafeBusinessData = payload == null ? null : payload.getJSONObject("unSafeBusinessData");
+        JSONArray rows = unSafeBusinessData == null ? null : unSafeBusinessData.getJSONArray("rows");
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+
+        Map<String, JSONArray> detailCache = new HashMap<String, JSONArray>();
+        Map<String, JSONArray> categoryCache = new HashMap<String, JSONArray>();
+        Map<String, JSONArray> subCache = new HashMap<String, JSONArray>();
+        boolean paidTask = "paid".equals(task.getStatusType());
+
+        for (Object rowObj : rows) {
+            if (!(rowObj instanceof JSONObject)) {
+                continue;
+            }
+            JSONObject row = (JSONObject) rowObj;
+            attachTaxDetailRows(cookieType, row, detailCache);
+            if (paidTask) {
+                attachTaxCategoryRows(cookieType, row, categoryCache, subCache);
+            }
+        }
+    }
+
+    private void attachTaxDetailRows(String cookieType, JSONObject row, Map<String, JSONArray> detailCache) {
+        String taxHeadSeqNo = row.getString("taxHeadSeqNo");
+        if (StringUtils.isBlank(taxHeadSeqNo)) {
+            return;
+        }
+        try {
+            JSONArray rows = detailCache.get(taxHeadSeqNo);
+            if (rows == null) {
+                rows = fetchTaxDetailRows(cookieType, taxHeadSeqNo);
+                detailCache.put(taxHeadSeqNo, rows);
+            }
+            row.put("taxDetailRows", cloneJsonArray(rows));
+        } catch (Exception e) {
+            row.put("taxDetailError", e.getMessage());
+        }
+    }
+
+    private void attachTaxCategoryRows(String cookieType, JSONObject row, Map<String, JSONArray> categoryCache,
+                                       Map<String, JSONArray> subCache) {
+        String swTaxId = row.getString("swTaxId");
+        if (StringUtils.isBlank(swTaxId)) {
+            return;
+        }
+        try {
+            JSONArray categoryRows = categoryCache.get(swTaxId);
+            if (categoryRows == null) {
+                categoryRows = fetchTaxCategoryRows(cookieType, swTaxId);
+                categoryCache.put(swTaxId, categoryRows);
+            }
+
+            JSONArray categoryRowsWithSub = new JSONArray();
+            for (Object categoryObj : categoryRows) {
+                if (!(categoryObj instanceof JSONObject)) {
+                    continue;
+                }
+                JSONObject category = cloneJsonObject((JSONObject) categoryObj);
+                String txcatgId = category.getString("txcatgId");
+                if (StringUtils.isNotBlank(txcatgId)) {
+                    try {
+                        String subCacheKey = swTaxId + ":" + txcatgId;
+                        JSONArray subRows = subCache.get(subCacheKey);
+                        if (subRows == null) {
+                            subRows = fetchTaxSubRows(cookieType, swTaxId, txcatgId);
+                            subCache.put(subCacheKey, subRows);
+                        }
+                        category.put("taxSubRows", cloneJsonArray(subRows));
+                    } catch (Exception e) {
+                        category.put("taxSubError", e.getMessage());
+                    }
+                }
+                categoryRowsWithSub.add(category);
+            }
+            row.put("taxCategoryRows", categoryRowsWithSub);
+        } catch (Exception e) {
+            row.put("taxCategoryError", e.getMessage());
+        }
+    }
+
+    protected JSONObject fetchTaxPage(String cookieType, TaxQueryTask task, JSONObject fromCondition, int limit, int offset) throws Exception {
+        Map queryData = new HashMap();
+        queryData.put("cookie_type", cookieType);
+        queryData.put("requestUrl", TaxDataSupport.buildTaxRequestUrl(task, fromCondition, System.currentTimeMillis(), limit, offset));
+
+        TaxPayloadDebugInfo payloadDebugInfo = fetchTaxPayloadDebugInfo(cookieType, queryData);
+        String decrypted = payloadDebugInfo.getDecrypted();
+        try {
+            return parseTaxPayload(decrypted);
+        } catch (Exception e) {
+            String debugFile = null;
+            String encryptedDebugFile = null;
+            JSONObject decryptConsistency = null;
+            try {
+                debugFile = saveFailedTaxPagePayload(task, offset, decrypted, FAILED_TAX_PAGE_DIRECTORY);
+                encryptedDebugFile = saveFailedTaxPageEncryptedPayload(task, offset, payloadDebugInfo.getEncrypted(), FAILED_TAX_PAGE_DIRECTORY);
+            } catch (Exception dumpException) {
+                log.error("tax page debug dump failed, sourceUrl={}, statusType={}, extendField3={}, offset={}, limit={}",
+                        task.getSourceUrl(), task.getStatusType(), task.getExtendField3(), offset, limit, dumpException);
+            }
+            try {
+                decryptConsistency = inspectTaxDecryptConsistency(payloadDebugInfo.getEncrypted(), TAX_DECRYPT_DEBUG_ATTEMPTS);
+            } catch (Exception inspectException) {
+                log.error("tax page decrypt consistency inspect failed, sourceUrl={}, statusType={}, extendField3={}, offset={}, limit={}",
+                        task.getSourceUrl(), task.getStatusType(), task.getExtendField3(), offset, limit, inspectException);
+            }
+            log.error("tax page parse failed, sourceUrl={}, statusType={}, extendField3={}, offset={}, limit={}, encryptedLength={}, encryptedDebugFile={}, decryptStable={}, decryptDigests={}, decryptLengths={}, decryptedLength={}, debugFile={}, preview={}",
+                    task.getSourceUrl(), task.getStatusType(), task.getExtendField3(), offset, limit,
+                    payloadDebugInfo.getEncrypted() == null ? 0 : payloadDebugInfo.getEncrypted().length(),
+                    encryptedDebugFile,
+                    decryptConsistency == null ? null : decryptConsistency.get("allEqual"),
+                    decryptConsistency == null ? null : decryptConsistency.getJSONArray("digests"),
+                    decryptConsistency == null ? null : decryptConsistency.getJSONArray("lengths"),
+                    decrypted == null ? 0 : decrypted.length(), debugFile, buildTaxPayloadPreview(decrypted), e);
+            throw e;
+        }
+    }
+
+    protected JSONArray fetchTaxDetailRows(String cookieType, String taxHeadSeqNo) throws Exception {
+        return queryPagedTaxRows(cookieType, new TaxPageUrlBuilder() {
+            @Override
+            public String build(int limit, int offset, long timestamp) {
+                return TaxDataSupport.buildTaxDetailRequestUrl(taxHeadSeqNo, timestamp, limit, offset);
+            }
+        });
+    }
+
+    protected JSONArray fetchTaxCategoryRows(String cookieType, String swTaxId) throws Exception {
+        return queryPagedTaxRows(cookieType, new TaxPageUrlBuilder() {
+            @Override
+            public String build(int limit, int offset, long timestamp) {
+                return TaxDataSupport.buildTaxCategoryRequestUrl(swTaxId, timestamp, limit, offset);
+            }
+        });
+    }
+
+    protected JSONArray fetchTaxSubRows(String cookieType, String swTaxId, String txcatgId) throws Exception {
+        return queryPagedTaxRows(cookieType, new TaxPageUrlBuilder() {
+            @Override
+            public String build(int limit, int offset, long timestamp) {
+                return TaxDataSupport.buildTaxSubRequestUrl(swTaxId, txcatgId, timestamp, limit, offset);
+            }
+        });
+    }
+
+    private JSONArray queryPagedTaxRows(String cookieType, TaxPageUrlBuilder pageUrlBuilder) throws Exception {
+        JSONArray aggregatedRows = new JSONArray();
+        int total = -1;
+        for (int offset = 0; total < 0 || offset < total; offset += TAX_PAGE_SIZE) {
+            throttleTaxDetailRequest();
+            String requestUrl = pageUrlBuilder.build(TAX_PAGE_SIZE, offset, System.currentTimeMillis());
+            JSONObject payload = fetchTaxPayloadByUrl(cookieType, requestUrl);
+            JSONObject unSafeBusinessData = payload == null ? null : payload.getJSONObject("unSafeBusinessData");
+            if (unSafeBusinessData == null) {
+                return aggregatedRows;
+            }
+
+            JSONArray pageRows = unSafeBusinessData.getJSONArray("rows");
+            if (pageRows == null || pageRows.isEmpty()) {
+                if (offset == 0) {
+                    return aggregatedRows;
+                }
+                throw new IllegalStateException("tax detail page returned empty rows at offset=" + offset);
+            }
+            aggregatedRows.addAll(pageRows);
+
+            if (total < 0) {
+                total = unSafeBusinessData.getIntValue("total");
+                if (total <= aggregatedRows.size()) {
+                    break;
+                }
+            }
+        }
+        return aggregatedRows;
+    }
+
+    private void throttleTaxDetailRequest() {
+        synchronized (TAX_DETAIL_THROTTLE_LOCK) {
+            long now = System.currentTimeMillis();
+            long waitMs = TAX_DETAIL_MIN_INTERVAL_MS - (now - taxDetailLastRequestAtMs);
+            if (waitMs > 0) {
+                try {
+                    Thread.sleep(waitMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("detail request throttle interrupted", e);
+                }
+            }
+            taxDetailLastRequestAtMs = System.currentTimeMillis();
+        }
+    }
+
+    private JSONObject fetchTaxPayloadByUrl(String cookieType, String requestUrl) throws Exception {
+        Map queryData = new HashMap();
+        queryData.put("cookie_type", cookieType);
+        queryData.put("requestUrl", requestUrl);
+        TaxPayloadDebugInfo payloadDebugInfo = fetchTaxPayloadDebugInfo(cookieType, queryData);
+        String decrypted = payloadDebugInfo.getDecrypted();
+        try {
+            return parseTaxPayload(decrypted);
+        } catch (Exception e) {
+            String debugFile = null;
+            String encryptedDebugFile = null;
+            try {
+                debugFile = saveFailedTaxPayloadByRequestUrl("tax-detail-page", requestUrl, decrypted, FAILED_TAX_PAGE_DIRECTORY);
+                encryptedDebugFile = saveFailedTaxPayloadByRequestUrl("tax-detail-page-encrypted", requestUrl,
+                        payloadDebugInfo.getEncrypted(), FAILED_TAX_PAGE_DIRECTORY);
+            } catch (Exception dumpException) {
+                log.error("tax detail page debug dump failed, requestUrl={}", requestUrl, dumpException);
+            }
+            log.error("tax detail page parse failed, requestUrl={}, encryptedLength={}, encryptedDebugFile={}, decryptedLength={}, debugFile={}, preview={}",
+                    requestUrl,
+                    payloadDebugInfo.getEncrypted() == null ? 0 : payloadDebugInfo.getEncrypted().length(),
+                    encryptedDebugFile,
+                    decrypted == null ? 0 : decrypted.length(),
+                    debugFile,
+                    buildTaxPayloadPreview(decrypted),
+                    e);
+            throw e;
+        }
+    }
+
+    private TaxPayloadDebugInfo fetchTaxPayloadDebugInfo(String cookieType, Map queryData) throws Exception {
+        String encrypted = fetchEncryptedTaxPayload(queryData);
+        return new TaxPayloadDebugInfo(encrypted, decryptTaxPayload(encrypted));
+    }
+
+    protected String fetchEncryptedTaxPayload(Map queryData) throws Exception {
+        return common.taxQuery(queryData);
+    }
+
+    protected String decryptTaxPayload(String encrypted) throws Exception {
         if (StringUtils.isBlank(encrypted)) {
             return encrypted;
         }
         if ("400002".equals(encrypted)) {
             throw new IllegalStateException("single window login expired");
         }
-
-        ServiceImpl impl = (ServiceImpl) SpringContextUtils.getBean("sysCookieServiceImpl");
-        QueryWrapper<SysCookie> queryWrapper = new QueryWrapper<SysCookie>();
-        queryWrapper.eq("type", "18");
-        SysCookie sysCookie = (SysCookie) impl.getOne(queryWrapper);
-        if (sysCookie == null || StringUtils.isBlank(sysCookie.getCookie())) {
-            throw new IllegalStateException("tax decrypt key not found");
-        }
-
-        return common.nodeParse("MuData_KXC_COMMON", unwrapTaxPayload(encrypted), sysCookie.getCookie());
+        return FeeCipher.loadMenuTypeStr(unwrapTaxPayload(encrypted));
     }
 
     private String unwrapTaxPayload(String payload) {
@@ -8287,7 +9071,22 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
         if (StringUtils.isBlank(decrypted)) {
             return new JSONObject();
         }
-        Object parsed = JSON.parse(decrypted);
+        String unwrapped = unwrapTaxPayload(decrypted);
+        String repaired = repairMalformedTaxJson(unwrapped);
+        String sanitized = stripInjectedTaxUuidNoise(repaired, TAX_UUID_KEEP_FIELDS);
+        try {
+            return parseTaxPayloadInternal(sanitized);
+        } catch (JSONException ex) {
+            String fallback = stripInjectedTaxUuidNoise(unwrapped, TAX_UUID_KEEP_FIELDS);
+            if (!StringUtils.equals(sanitized, fallback)) {
+                return parseTaxPayloadInternal(fallback);
+            }
+            throw ex;
+        }
+    }
+
+    private JSONObject parseTaxPayloadInternal(String payload) {
+        Object parsed = JSON.parse(payload);
         if (parsed instanceof JSONObject) {
             return (JSONObject) parsed;
         }
@@ -8295,6 +9094,173 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
             return JSONObject.parseObject((String) parsed);
         }
         return JSONObject.parseObject(JSON.toJSONString(parsed));
+    }
+
+    private String repairMalformedTaxJson(String payload) {
+        if (StringUtils.isBlank(payload)) {
+            return payload;
+        }
+        String repaired = payload;
+        // For *Date object fields, prefer their paired *DateStr field and downgrade object value to null.
+        repaired = repaired.replaceAll("(\"[A-Za-z0-9_]*Date\"\\s*:)\\s*\\{[^{}]*\\}", "$1null");
+        repaired = repaired.replaceAll("([\\{,]\\s*\"[^\"]+\")\\s*(?=(\"|\\{|\\[|true|false|null|-?\\d|\\.\\d))", "$1:");
+        repaired = repaired.replaceAll("([\\{,]\\s*[A-Za-z_][A-Za-z0-9_]*)\\s*(?=(\"|\\{|\\[|true|false|null|-?\\d|\\.\\d))", "$1:");
+        repaired = repaired.replaceAll("(:\\s*)\\.(\\d+)", "$10.$2");
+        repaired = repaired.replaceAll("(\"exchangeRate\"\\s*:\\s*)(\\d+\\.\\d{3})\\d*[A-Za-z-][^,}\\]]*(?=\\s*[,}])", "$1$2");
+        repaired = repaired.replaceAll("(\"exchangeRate\"\\s*:\\s*\")(\\d+\\.\\d{3})\\d*[A-Za-z-][^\"]*(\")", "$1$2$3");
+        repaired = repaired.replaceAll("([\\{,])\\\\[A-Za-z0-9-]{8,}\\\\?\"(?=[A-Za-z_])", "$1\\\\\"");
+        return repaired.replaceAll("(\"time\"\\s*:\\s*)([^,}\\]]*[A-Za-z-][^,}\\]]*)(?=\\s*[,}])", "$1null");
+    }
+
+    private String stripInjectedTaxUuidNoise(String payload, Set<String> uuidKeepFields) {
+        if (StringUtils.isBlank(payload)) {
+            return payload;
+        }
+        if (uuidKeepFields == null || uuidKeepFields.isEmpty()) {
+            return TAX_UUID_PATTERN.matcher(payload).replaceAll("");
+        }
+
+        Map<String, String> tokenToUuid = new LinkedHashMap<String, String>();
+        String protectedPayload = payload;
+        for (String field : uuidKeepFields) {
+            if (StringUtils.isBlank(field)) {
+                continue;
+            }
+            protectedPayload = protectWhitelistedTaxUuidField(protectedPayload, field, false, tokenToUuid);
+            protectedPayload = protectWhitelistedTaxUuidField(protectedPayload, field, true, tokenToUuid);
+        }
+
+        String cleaned = TAX_UUID_PATTERN.matcher(protectedPayload).replaceAll("");
+        for (Map.Entry<String, String> entry : tokenToUuid.entrySet()) {
+            cleaned = cleaned.replace(entry.getKey(), entry.getValue());
+        }
+        return cleaned;
+    }
+
+    private String protectWhitelistedTaxUuidField(String text, String field, boolean escapedJson,
+                                                  Map<String, String> tokenToUuid) {
+        String prefix = escapedJson
+                ? "\\\\\"" + Pattern.quote(field) + "\\\\\"\\s*:\\s*\\\\\""
+                : "\"" + Pattern.quote(field) + "\"\\s*:\\s*\"";
+        String suffix = escapedJson ? "\\\\\"" : "\"";
+        Pattern pattern = Pattern.compile("(" + prefix + ")(" + TAX_UUID_PATTERN.pattern() + ")(" + suffix + ")");
+        Matcher matcher = pattern.matcher(text);
+        StringBuffer buffer = new StringBuffer();
+        while (matcher.find()) {
+            String token = TAX_UUID_TOKEN_PREFIX + tokenToUuid.size() + TAX_UUID_TOKEN_SUFFIX;
+            tokenToUuid.put(token, matcher.group(2));
+            String replacement = matcher.group(1) + token + matcher.group(3);
+            matcher.appendReplacement(buffer, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
+    }
+
+    protected JSONObject inspectTaxDecryptConsistency(String encrypted, int attempts) throws Exception {
+        int repeatCount = Math.max(attempts, 1);
+        JSONArray digests = new JSONArray();
+        JSONArray lengths = new JSONArray();
+        String baseline = null;
+        boolean allEqual = true;
+        for (int i = 0; i < repeatCount; i++) {
+            String decrypted = decryptTaxPayload(encrypted);
+            if (i == 0) {
+                baseline = decrypted;
+            } else if (!StringUtils.equals(baseline, decrypted)) {
+                allEqual = false;
+            }
+            digests.add(buildTaxPayloadDigest(decrypted));
+            lengths.add(decrypted == null ? 0 : decrypted.length());
+        }
+        JSONObject result = new JSONObject();
+        result.put("attempts", repeatCount);
+        result.put("allEqual", allEqual);
+        result.put("digests", digests);
+        result.put("lengths", lengths);
+        return result;
+    }
+
+    private String buildTaxPayloadDigest(String payload) {
+        if (payload == null) {
+            return null;
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashed = digest.digest(payload.getBytes(StandardCharsets.UTF_8));
+            StringBuilder builder = new StringBuilder(hashed.length * 2);
+            for (byte item : hashed) {
+                builder.append(String.format("%02x", item));
+            }
+            return builder.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 digest unavailable", e);
+        }
+    }
+
+    private JSONArray cloneJsonArray(JSONArray rows) {
+        if (rows == null) {
+            return new JSONArray();
+        }
+        return JSON.parseArray(rows.toJSONString());
+    }
+
+    private JSONObject cloneJsonObject(JSONObject object) {
+        if (object == null) {
+            return new JSONObject();
+        }
+        return JSON.parseObject(object.toJSONString());
+    }
+
+    private interface TaxPageUrlBuilder {
+        String build(int limit, int offset, long timestamp);
+    }
+
+    protected String saveFailedTaxPagePayload(TaxQueryTask task, int offset, String payload, Path directory) throws IOException {
+        return saveFailedTaxPagePayload(task, offset, payload, directory, "tax-page");
+    }
+
+    protected String saveFailedTaxPageEncryptedPayload(TaxQueryTask task, int offset, String payload, Path directory) throws IOException {
+        return saveFailedTaxPagePayload(task, offset, payload, directory, "tax-page-encrypted");
+    }
+
+    private String saveFailedTaxPayloadByRequestUrl(String prefix, String requestUrl, String payload, Path directory) throws IOException {
+        Files.createDirectories(directory);
+        String fileName = String.format("%s-%s-%s.json",
+                prefix,
+                Integer.toHexString(StringUtils.defaultString(requestUrl).hashCode()),
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
+        Path filePath = directory.resolve(fileName);
+        Files.write(filePath, (payload == null ? "" : payload).getBytes(StandardCharsets.UTF_8));
+        return filePath.toString().replace("\\", "/");
+    }
+
+    private String saveFailedTaxPagePayload(TaxQueryTask task, int offset, String payload, Path directory, String filePrefix) throws IOException {
+        Files.createDirectories(directory);
+        String fileName = String.format("%s-%s-%s-extendField3-%s-offset-%d-%s.json",
+                filePrefix,
+                safeFileName(task.getSourceUrl()),
+                safeFileName(task.getStatusType()),
+                safeFileName(task.getExtendField3()),
+                offset,
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
+        Path filePath = directory.resolve(fileName);
+        Files.write(filePath, (payload == null ? "" : payload).getBytes(StandardCharsets.UTF_8));
+        return filePath.toString().replace("\\", "/");
+    }
+
+    private String buildTaxPayloadPreview(String payload) {
+        if (payload == null) {
+            return null;
+        }
+        int maxLength = 600;
+        return payload.length() <= maxLength ? payload : payload.substring(0, maxLength);
+    }
+
+    private String safeFileName(String value) {
+        if (StringUtils.isBlank(value)) {
+            return "unknown";
+        }
+        return value.replaceAll("[^a-zA-Z0-9._-]", "_");
     }
 
     private String saveTaxSnapshot(String company, JSONObject response) throws IOException {
@@ -8308,5 +9274,23 @@ public class RpaServiceImpl extends ServiceImpl<RpaMapper, Rpa> implements IRpaS
 
     private String buildTaxItemError(TaxQueryTask task, Exception e) {
         return task.getStatusType() + " " + task.getExtendField3() + " failed: " + e.getMessage();
+    }
+
+    private static class TaxPayloadDebugInfo {
+        private final String encrypted;
+        private final String decrypted;
+
+        private TaxPayloadDebugInfo(String encrypted, String decrypted) {
+            this.encrypted = encrypted;
+            this.decrypted = decrypted;
+        }
+
+        private String getEncrypted() {
+            return encrypted;
+        }
+
+        private String getDecrypted() {
+            return decrypted;
+        }
     }
 }

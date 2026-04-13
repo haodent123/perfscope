@@ -104,6 +104,8 @@ public class ShiroConfig {
         filterChainDefinitionMap.put("/rpa/getTbDataByClient", "anon"); //获取报关单数据
         filterChainDefinitionMap.put("/rpa/getTbDataSync", "anon"); //获取报关单数据
         filterChainDefinitionMap.put("/rpa/getTaxData", "anon"); // 获取税单数据
+        filterChainDefinitionMap.put("/rpa/getTaxData/status", "anon"); // 获取税单异步状态
+        filterChainDefinitionMap.put("/rpa/getTaxData/result", "anon"); // 获取税单异步结果分页
         filterChainDefinitionMap.put("/rpa/getTbDataByIdentity", "anon"); //获取报关单数据
         filterChainDefinitionMap.put("/tb/tbDataRecord/remoteAdd", "anon"); //远程添加指令-第三方数据
         filterChainDefinitionMap.put("/tb/tbDataRecord/remoteAdd_shengbao", "anon"); //远程添加指令

@@ -27,6 +27,11 @@ import org.jeecg.modules.demo.rpa.model.tax.TaxQueryTask;
 import org.jeecg.modules.demo.rpa.service.tax.TaxDataSupport;
 import org.jeecg.modules.demo.syscookie.entity.SysCookie;
 import org.jeecg.modules.demo.tb.customsdeclaration.entity.CustomsDeclaration;
+import org.jeecg.modules.utils.danyi.BoatCipher;
+import org.jeecg.modules.utils.danyi.CommonCipher;
+import org.jeecg.modules.utils.danyi.FeeCipher;
+import org.jeecg.modules.utils.danyi.HezhuCipher;
+import org.jeecg.modules.utils.shanghai.Md5SignatureUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -1597,7 +1602,7 @@ public class common {
         squeryWrapper.eq("type", "13");
         SysCookie sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_COMMON", dd, key);
+        String res = CommonCipher.decryptWithFixedKey(dd,key);
         Map cd = JSONObject.parseObject(res);
         if ("".equals(cd.get("rows"))){
             return "";
@@ -1643,7 +1648,7 @@ public class common {
     }
 
     // 单一窗口-核注
-    public static Object hezhu(JSONObject data) throws IOException, ScriptException, URISyntaxException {
+    public static Map hezhu(JSONObject data) throws IOException, ScriptException, URISyntaxException {
         // 创建OkHttpClient对象
         QueryWrapper<SysCookie> queryWrapper = new QueryWrapper<SysCookie>();
         queryWrapper.eq("type",data.get("type"));
@@ -1730,6 +1735,11 @@ public class common {
             Response response = null;
             response = client.newCall(request).execute();
             String dd = response.body().string();
+            if (dd.contains("<title>中国国际贸易单一窗口登录管理</title>")){
+                Map res = new HashMap();
+                res.put("e_code", "400002");
+                return res;
+            }
             JSONObject ddMap = JSONObject.parseObject(dd);
             if("100".equals(ddMap.get("errCode"))) {
                 Map unSafeBusiness = (Map) ddMap.get("unSafeBusinessData");
@@ -1754,12 +1764,16 @@ public class common {
         } catch (IOException e) {
             log.error("HTTP请求失败", e);
         }
-        ServiceImpl simpl = (ServiceImpl) SpringContextUtils.getBean("sysCookieServiceImpl");
+        if (dd.contains("<title>中国国际贸易单一窗口登录管理</title>")){
+            Map res = new HashMap();
+            res.put("e_code", "400002");
+            return res;
+        }
         QueryWrapper<SysCookie> squeryWrapper = new QueryWrapper<SysCookie>();
         squeryWrapper.eq("type", "28"); // 核注解密参数
-        SysCookie sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
+        SysCookie sysCookie = (SysCookie) impl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_HEZHU", dd, key);
+        String res = HezhuCipher.decryptWithFixedKey(dd,key);
         Map cd = JSONObject.parseObject(res);
         // page totalRecords curPage pageSize
         if (oConvertUtils.isNotEmpty(cd)&&oConvertUtils.isNotEmpty(cd.get("data"))){
@@ -1788,7 +1802,7 @@ public class common {
                 } catch (IOException e) {
                     log.error("HTTP请求失败", e);
                 }
-                res = nodeParse("MuData_KXC_HEZHU", dd, key);
+                res = HezhuCipher.decryptWithFixedKey(dd,key);
                 Map rad = JSONObject.parseObject(res);
                 // 查询清单类型
                 urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/sw/base/para/depParaList");
@@ -1822,7 +1836,7 @@ public class common {
                 } catch (IOException e) {
                     log.error("HTTP请求失败", e);
                 }
-                res = nodeParse("MuData_KXC_HEZHU", dd, key);
+                res = HezhuCipher.decryptWithFixedKey(dd,key);
                 cd = JSONObject.parseObject(res);
                 Map detail = (Map) cd.get("data");
                 cu.put("detail",detail);
@@ -1862,7 +1876,7 @@ public class common {
                 } catch (IOException e) {
                     log.error("HTTP请求失败", e);
                 }
-                res = nodeParse("MuData_KXC_HEZHU", dd, key);
+                res = HezhuCipher.decryptWithFixedKey(dd,key);
                 cd = JSONObject.parseObject(res);
                 Map file = (Map) cd.get("data");
                 cu.put("attachment",file);
@@ -1870,6 +1884,121 @@ public class common {
             }
         }
 
+        return null;
+    }
+    // 单一窗口-核注详情
+    public static Object hezhuDetail(Map data) throws IOException, ScriptException, URISyntaxException {
+        // 创建OkHttpClient对象
+        ServiceImpl impl = (ServiceImpl) SpringContextUtils.getBean("sysCookieServiceImpl");
+        OkHttpClient client = creteOkHttp();
+        MediaType mediaType = MediaType.parse("application/json");
+        QueryWrapper<SysCookie> queryWrapper = new QueryWrapper<SysCookie>();
+        if(oConvertUtils.isNotEmpty(data.get("cookie_type"))){
+            data.put("type",data.get("cookie_type"));
+        }
+        queryWrapper.eq("type",data.get("type"));
+        SysCookie cookie =(SysCookie) impl.getOne(queryWrapper);
+
+        QueryWrapper<SysCookie> squeryWrapper = new QueryWrapper<SysCookie>();
+        squeryWrapper.eq("type", "28"); // 核注解密参数
+        SysCookie sysCookie = (SysCookie) impl.getOne(squeryWrapper);
+        String key = sysCookie.getCookie();
+        if (oConvertUtils.isNotEmpty(data)){
+            // 查询详细信息
+            // 查询 getRdtime
+            String dd = "";
+            URL urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/session/getRdtime");
+            RequestBody requestBody = RequestBody.create(mediaType,new JSONObject().toString());
+            Request request = new Request.Builder().url(urlStr).
+                    addHeader("Cookie",cookie.getCookie())
+                    .addHeader("user-agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .post(requestBody).build();
+            try (Response response = client.newCall(request).execute()) {
+                // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
+                dd = response.body().string();
+                // 处理你的 jsong 字符串...
+            } catch (IOException e) {
+                log.error("HTTP请求失败", e);
+            }
+            String res = HezhuCipher.decryptWithFixedKey(dd,key);
+            Map rad = JSONObject.parseObject(res);
+            // 查询清单类型
+            urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/sw/base/para/depParaList");
+            requestBody = RequestBody.create(mediaType,new JSONObject().toString());
+            request = new Request.Builder().url(urlStr).
+                    addHeader("Cookie",cookie.getCookie())
+                    .addHeader("Content-Type","application/json")
+                    .addHeader("user-agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .get().build();
+            try (Response response = client.newCall(request).execute()) {
+                // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
+                dd = response.body().string();
+                // 处理你的 jsong 字符串...
+            } catch (IOException e) {
+                log.error("HTTP请求失败", e);
+            }
+            //查询核注信息
+            urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/sw/ems/invt/biz/details/Npts/"+data.get("seqNo")+"/view");
+            requestBody = RequestBody.create(mediaType,new JSONObject().toString());
+            request = new Request.Builder().url(urlStr).
+                    addHeader("Cookie",cookie.getCookie())
+                    .addHeader("Rdtime",rad.get("userrdtime")+"")
+                    .addHeader("Content-Type","application/json")
+                    .addHeader("user-agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .post(requestBody).build();
+            try (Response response = client.newCall(request).execute()) {
+                // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
+                dd = response.body().string();
+                // 处理你的 jsong 字符串...
+            } catch (IOException e) {
+                log.error("HTTP请求失败", e);
+            }
+            res = HezhuCipher.decryptWithFixedKey(dd,key);
+            JSONObject cd = JSONObject.parseObject(res);
+            Map detail = (Map) cd.get("data");
+            data.put("detail",detail);
+            //查询 经营单位
+            urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/sw/ems/pub/common/EmsHeadQuery/Npts/emsno/"+data.get("putrecNo"));
+            requestBody = RequestBody.create(mediaType,new JSONObject().toString());
+            request = new Request.Builder().url(urlStr).
+                    addHeader("Cookie",cookie.getCookie())
+                    .addHeader("Rdtime",rad.get("userrdtime")+"")
+                    .addHeader("Content-Type","application/json")
+                    .addHeader("user-agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .get().build();
+            try (Response response = client.newCall(request).execute()) {
+                // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
+                dd = response.body().string();
+                // 处理你的 jsong 字符串...
+            } catch (IOException e) {
+                log.error("HTTP请求失败", e);
+            }
+            //查询 附件
+            JSONObject cj = new JSONObject();
+            cj.put("blsType", "4");
+            cj.put("operCusRegCode", data.get("selTradeCode"));
+            cj.put("seqNo", data.get("seqNo"));
+            urlStr = new URL("https://swapp.singlewindow.cn/invtwebserver/sw/ems/pub/acmp/nemsAcmpRLQueryService");
+            requestBody = RequestBody.create(mediaType,cj.toString());
+            request = new Request.Builder().url(urlStr).
+                    addHeader("Cookie",cookie.getCookie())
+                    .addHeader("Rdtime",rad.get("userrdtime")+"")
+                    .addHeader("Content-Type","application/json")
+                    .addHeader("user-agent","Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36")
+                    .post(requestBody).build();
+            try (Response response = client.newCall(request).execute()) {
+                // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
+                dd = response.body().string();
+                // 处理你的 jsong 字符串...
+            } catch (IOException e) {
+                log.error("HTTP请求失败", e);
+            }
+            res = HezhuCipher.decryptWithFixedKey(dd,key);
+            cd = JSONObject.parseObject(res);
+            Map file = (Map) cd.get("data");
+            data.put("attachment",file);
+            return data;
+        }
         return null;
     }
 
@@ -2013,7 +2142,7 @@ public class common {
         squeryWrapper.eq("type", "28"); // 核注解密参数
         SysCookie sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_HEZHU", dd, key);
+        String res = HezhuCipher.decryptWithFixedKey(dd,key);
         Map cd = JSONObject.parseObject(res);
         // page totalRecords curPage pageSize
         if (oConvertUtils.isNotEmpty(cd)&&oConvertUtils.isNotEmpty(cd.get("data"))){
@@ -2074,7 +2203,7 @@ public class common {
         squeryWrapper.eq("type", "18");
         sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_COMMON", ds, key);
+        String res = CommonCipher.decryptWithFixedKey(ds,key);
         Map cd = JSONObject.parseObject(res);
         cd = ((Map)((Map)((Map)cd.get("result")).get("data")).get("preDecHeadVo"));
         // 查询报关回执
@@ -2124,7 +2253,7 @@ public class common {
         squeryWrapper.eq("type", "13");
         SysCookie sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_COMMON", dd, key);
+        String res = CommonCipher.decryptWithFixedKey(dd,key);
         Map cd = JSONObject.parseObject(res);
         List rows = (List) cd.get("rows");
         if(rows.size()>0){
@@ -2178,7 +2307,7 @@ public class common {
         squeryWrapper.eq("type", "13");
         SysCookie sysCookie = (SysCookie) simpl.getOne(squeryWrapper);
         String key = sysCookie.getCookie();
-        String res = nodeParse("MuData_KXC_COMMON", dd, key);
+        String res = CommonCipher.decryptWithFixedKey(dd,key);
         Map cd = JSONObject.parseObject(res);
         if ("".equals(cd.get("rows"))){
             return null;
@@ -3660,25 +3789,20 @@ public class common {
 
     // 出口车队
     public static String nodeParse(String url,String data,String key) throws IOException {
-        URL urlStr = new URL("http://127.0.0.1:3600/api/" + url);
-        Map formBody = new HashMap();//创建表单请求体
-        formBody.put("data",data);
-        formBody.put("key",key);
-        RequestBody bo = RequestBody.create(JSON.toJSONString(formBody), application);
-        Request request = new Request.Builder().url(urlStr)
-                .addHeader("Content-Type", "application/json")
-                .addHeader("User-Agent"," Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36")
-                .post(bo).build();
-        String jsong = null;
-        try (Response response = OkClient.newCall(request).execute()) {
-            // 在这里，response.body().string() 会自动关闭 ResponseBody 的内部资源
-            jsong = response.body().string();
-            // 处理你的 jsong 字符串...
-        } catch (IOException e) {
-            log.error("HTTP请求失败", e);
+        if(url.equals("MuData_KXC_COMMON")){
+            return CommonCipher.decryptWithFixedKey(data,key);
+        }else if(url.equals("MuData_KXC_HEZHU")){
+            return HezhuCipher.decryptWithFixedKey(data,key);
+        }else if(url.equals("BoatCipher")){
+            return BoatCipher.loadMenuTypeStr(data);
+        }else if(url.equals("FeeCipher")){
+            return FeeCipher.loadMenuTypeStr(data);
+        }else if(url.equals("hex_md5")){
+            return Md5SignatureUtils.md5Hex(data);
+        }else if(url.equals("abc")){
+            return Md5SignatureUtils.abc(data,key);
         }
-        JSONObject dd = JSONObject.parseObject(jsong);
-        return (String) dd.get("data");
+        return "";
     }
 
     public static String taxQuery(Map data) throws Exception {
@@ -3710,16 +3834,20 @@ public class common {
         }
 
         OkHttpClient client = creteOkHttp();
+        String rdtime = fetchSingleWindowRdtime(client, sysCookie.getCookie());
         URL urlStr = new URL(requestUrl);
-        Request request = new Request.Builder().url(urlStr)
+        Request.Builder requestBuilder = new Request.Builder().url(urlStr)
                 .addHeader("Cookie", sysCookie.getCookie())
                 .addHeader("Accept", "application/json, text/javascript, */*; q=0.01")
                 .addHeader("Accept-Encoding", "gzip, deflate, br, zstd")
                 .addHeader("Accept-Language", "zh-CN,zh;q=0.9")
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Host", "swapp.singlewindow.cn")
-                .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36")
-                .get().build();
+                .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36");
+        if (!StringUtils.isEmpty(rdtime)) {
+            requestBuilder.addHeader("Rdtime", rdtime);
+        }
+        Request request = requestBuilder.get().build();
         try (Response response = client.newCall(request).execute()) {
             ResponseBody body = response.body();
             if (body == null) {
@@ -3730,6 +3858,46 @@ public class common {
                 return "400002";
             }
             return result;
+        }
+    }
+
+    private static String fetchSingleWindowRdtime(OkHttpClient client, String cookie) {
+        if (StringUtils.isEmpty(cookie)) {
+            return null;
+        }
+        URL userInfoUrl;
+        try {
+            userInfoUrl = new URL("https://swapp.singlewindow.cn/splserver/sw/spl/para/getUserinfo");
+        } catch (MalformedURLException e) {
+            log.error("tax rdtime url malformed", e);
+            return null;
+        }
+        FormBody.Builder formBody = new FormBody.Builder();
+        Request request = new Request.Builder().url(userInfoUrl)
+                .addHeader("Cookie", cookie)
+                .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/113.0.0.0 Safari/537.36")
+                .post(formBody.build()).build();
+        try (Response response = client.newCall(request).execute()) {
+            ResponseBody responseBody = response.body();
+            if (responseBody == null) {
+                return null;
+            }
+            JSONObject ddMap = JSONObject.parseObject(responseBody.string());
+            if (ddMap == null || !"100".equals(ddMap.getString("errCode"))) {
+                return null;
+            }
+            JSONObject unSafeBusiness = ddMap.getJSONObject("unSafeBusinessData");
+            if (unSafeBusiness == null) {
+                return null;
+            }
+            JSONObject unSafeBusinessData = unSafeBusiness.getJSONObject("data");
+            if (unSafeBusinessData == null) {
+                return null;
+            }
+            return unSafeBusinessData.getString("rdtime");
+        } catch (Exception e) {
+            log.error("tax rdtime query failed", e);
+            return null;
         }
     }
 
@@ -3838,11 +4006,11 @@ public class common {
 //        reader.close();
         // 调用 JavaScript 文件中的函数
         dyntoken = dyntoken+qr_;
-        Object dyntokenObject = nodeParse("hex_md5",dyntoken,"");
+        Object dyntokenObject = Md5SignatureUtils.md5Hex(dyntoken);
         usertoken = dyntokenObject.toString();
         token = statoken+qr_;
-        Object tokenObject = nodeParse("hex_md5",token,"");
-        token = nodeParse("abc", (String) tokenObject,statoken);
+        Object tokenObject = Md5SignatureUtils.md5Hex(token);
+        token = Md5SignatureUtils.abc((String) tokenObject,statoken);
 
         //查询数据
         urlStr = new URL("https://www.hb56.com/PublicQuery/ConGoodSearch.ashx?type=1&token="+token+"&Usertoken="+usertoken);
@@ -3930,10 +4098,10 @@ public class common {
             dyntoken = dyntoken.replace("Dyntoken=","").replace("; path=/","");
             cookie = cookie+"Dyntoken="+dyntoken+"; ";
             dyntoken = dyntoken+qr_;
-            dyntokenObject = nodeParse("hex_md5",dyntoken,"");
+            dyntokenObject = Md5SignatureUtils.md5Hex(dyntoken);
             usertoken = dyntokenObject.toString();
-            token = nodeParse("abc",usertoken,dyntoken);
-            tokenObject = nodeParse("hex_md5",token,"");;
+            token = Md5SignatureUtils.abc(usertoken,dyntoken);
+            tokenObject = Md5SignatureUtils.md5Hex(token);
         }
         int max = 10;
         int min = 3;
@@ -4646,7 +4814,7 @@ public class common {
             log.error("HTTP请求失败", e);
         }
         if(!"8".equals(type)){
-            jj = loadMenuTypeStr(jj.substring(1,jj.length()-1));
+            jj = BoatCipher.loadMenuTypeStr(jj.substring(1,jj.length()-1));
             // 查询解密参宿和
             queryWrapper.clear();
             queryWrapper.eq("type","26");
@@ -4922,12 +5090,6 @@ public class common {
         deleteFile(filePath);
         return lines;
     }
-    public static String loadMenuTypeStr(String data) throws ScriptException, IOException {
-        // 引入js文件
-        String d = common.nodeParse("loadMenuTypeStr", data, "key");
-        return d;
-    }
-
 
     public static String generateAuthCode() {
         StringBuilder sb = new StringBuilder(CODE_LENGTH);
@@ -5057,8 +5219,12 @@ public class common {
     }
 
     public static void main(String[] args) throws ScriptException, IOException, ParseException, URISyntaxException {
-        String data = "IiKLnKR2HZJzHbShawzRa0r6ujZWKevIr7a311m+IG7VWTKr8k/ptYNrEDcMMpUlN/1YDxbVvT0GrmU5gcEkoiEWpmGCQH/k+BXXYmcyWZdZjMJmMrXrb16sdZUQg2+UcUR9DAP75yuqPM30KFGT3IipRnA0sDMPkP2LsckXHPD3P1lXMVzhz86Z+t8wvY3UHA4HS1FT55cG9gwljn+GVYIA9IMhzvRvpYFNvQ3aV17smxxq75B78XqckXm0yM4bBOyxViX9FWFLlMxoumMm5YDwxZ+4p2E1rZ0msJ/r5D1V3z0ElZiV7oQvnvO7eEyPseDVhSAxGwCv0euiV6+l7GtCewiAKGmPQQD+iaQddPVdhW3pjJIA0ix2jQNhimSRm1KaGrRbW7bFSClM4Jbcf87hnHAy1XjgvWbqE5d8meF2C1d1SuidNiK488tJ19mVGiAoXak21gOnTwQwkvpeI8wXbcvU1XJuD4yTuP0rCOVCnV2PukO4QnUIYPgbwFKDb0icEJd49A9V2fpZktrRXK17wXVoYNqk34H+qDQin7CLpCSw186jthLW9cU5yH++IfUXi84LlV0JxRSsFOaCcYhwJZgshr5H0u9DweOeDI5+j8HLkuFBdj8ySC+PaDbSFDHVE4n839I77KKJIui5HAT9dXV8GaJdSzNSqWUr+EA1u1EkpxMP6i+Vf5Q3Wv8Nnb0MuM9EQf+JSXzsvD7z/87pujXA2slNFf2hUgZBilE/MR0a+G3hblpcnqe/HPqz/IjcMImFZ/N3leNDHQYqEGg0eZyf1q0lZmRmzQgnS7aRVd5k3Bl0OYwyzdbtILFjFem5iG/2ZFG2iTfQ2FpTdCTpMO/FgxgiY7n+MC3c4PssYSO9draN3FOn3nBJmk9v";
-        System.out.println(nodeParse("MuData_KXC_HEZHU", data, "jX0p66etbN0DWygA"));
+//        String data = "IiKLnKR2HZJzHbShawzRa0r6ujZWKevIr7a311m+IG7VWTKr8k/ptYNrEDcMMpUlN/1YDxbVvT0GrmU5gcEkoiEWpmGCQH/k+BXXYmcyWZdZjMJmMrXrb16sdZUQg2+UcUR9DAP75yuqPM30KFGT3IipRnA0sDMPkP2LsckXHPD3P1lXMVzhz86Z+t8wvY3UHA4HS1FT55cG9gwljn+GVYIA9IMhzvRvpYFNvQ3aV17smxxq75B78XqckXm0yM4bBOyxViX9FWFLlMxoumMm5YDwxZ+4p2E1rZ0msJ/r5D1V3z0ElZiV7oQvnvO7eEyPseDVhSAxGwCv0euiV6+l7GtCewiAKGmPQQD+iaQddPVdhW3pjJIA0ix2jQNhimSRm1KaGrRbW7bFSClM4Jbcf87hnHAy1XjgvWbqE5d8meF2C1d1SuidNiK488tJ19mVGiAoXak21gOnTwQwkvpeI8wXbcvU1XJuD4yTuP0rCOVCnV2PukO4QnUIYPgbwFKDb0icEJd49A9V2fpZktrRXK17wXVoYNqk34H+qDQin7CLpCSw186jthLW9cU5yH++IfUXi84LlV0JxRSsFOaCcYhwJZgshr5H0u9DweOeDI5+j8HLkuFBdj8ySC+PaDbSFDHVE4n839I77KKJIui5HAT9dXV8GaJdSzNSqWUr+EA1u1EkpxMP6i+Vf5Q3Wv8Nnb0MuM9EQf+JSXzsvD7z/87pujXA2slNFf2hUgZBilE/MR0a+G3hblpcnqe/HPqz/IjcMImFZ/N3leNDHQYqEGg0eZyf1q0lZmRmzQgnS7aRVd5k3Bl0OYwyzdbtILFjFem5iG/2ZFG2iTfQ2FpTdCTpMO/FgxgiY7n+MC3c4PssYSO9draN3FOn3nBJmk9v";
+//        System.out.println(nodeParse("MuData_KXC_HEZHU", data, "Gz4ynghQgGMx92jW"));
+//        Object tokenObject = nodeParse("hex_md5","token","");
+//        String token = nodeParse("abc", (String) tokenObject,(String) tokenObject);
+//        System.out.println(tokenObject);
+//        System.out.println(token);
     }
 }
 

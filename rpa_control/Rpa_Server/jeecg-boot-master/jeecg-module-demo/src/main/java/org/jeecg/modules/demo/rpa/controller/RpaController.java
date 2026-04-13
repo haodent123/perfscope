@@ -168,7 +168,7 @@ public class RpaController extends JeecgController<Rpa, IRpaService> {
 	@AutoLog(value = "getTbDataByClient")
 	@ApiOperation(value="getTbDataByClient", notes="getTbDataByClient")
 	@PostMapping(value = "/getTbDataByClient")
-	public Result getTbDataByClient(@RequestBody CustomsDeclaration c) throws Exception {
+	public Result getTbDataByClient(@RequestBody JSONObject c) throws Exception {
 		Object d = rpaService.getTbDataByClient(c);
 		Result result = new Result<>();
 		result.setResult(d);
@@ -197,6 +197,32 @@ public class RpaController extends JeecgController<Rpa, IRpaService> {
 	@PostMapping(value = "/getTaxData")
 	public Result getTaxData(@RequestBody TaxDataRequest request) throws Exception {
 		Object d = rpaService.getTaxData(request);
+		Result result = new Result<>();
+		result.setResult(d);
+		result.setSuccess(true);
+		return result;
+	}
+
+	@AutoLog(value = "getTaxDataStatus")
+	@ApiOperation(value="getTaxDataStatus", notes="getTaxDataStatus")
+	@GetMapping(value = "/getTaxData/status")
+	public Result getTaxDataStatus(@RequestParam(name = "jobId") String jobId) throws Exception {
+		Object d = rpaService.getTaxDataStatus(jobId);
+		Result result = new Result<>();
+		result.setResult(d);
+		result.setSuccess(true);
+		return result;
+	}
+
+	@AutoLog(value = "getTaxDataResult")
+	@ApiOperation(value="getTaxDataResult", notes="getTaxDataResult")
+	@GetMapping(value = "/getTaxData/result")
+	public Result getTaxDataResult(@RequestParam(name = "jobId") String jobId,
+								   @RequestParam(name = "sourceUrl") String sourceUrl,
+								   @RequestParam(name = "extendField3") String extendField3,
+								   @RequestParam(name = "pageNo", required = false) Integer pageNo,
+								   @RequestParam(name = "pageSize", required = false) Integer pageSize) throws Exception {
+		Object d = rpaService.getTaxDataResult(jobId, sourceUrl, extendField3, pageNo, pageSize);
 		Result result = new Result<>();
 		result.setResult(d);
 		result.setSuccess(true);

@@ -5,8 +5,11 @@ import org.jeecg.modules.demo.rpa.model.tax.TaxDataRequest;
 import org.jeecg.modules.demo.rpa.model.tax.TaxDateRange;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryItemResult;
 import org.jeecg.modules.demo.rpa.model.tax.TaxQueryTask;
+import org.jeecg.modules.demo.rpa.service.impl.RpaServiceImpl;
+import org.jeecg.modules.utils.danyi.FeeCipher;
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -28,18 +31,18 @@ public class TaxDataSupportTest {
     }
 
     @Test
-    public void buildQueryTasks_shouldProduceNineRequests() {
+    public void buildQueryTasks_shouldProduceSixRequestsWithoutProcessing() {
         TaxDataRequest request = new TaxDataRequest();
         request.setCompany("3206980081");
 
         TaxDateRange range = new TaxDateRange("2026-03-26", "2026-04-10");
         List<TaxQueryTask> tasks = TaxDataSupport.buildQueryTasks(request, range);
 
-        assertEquals(9, tasks.size());
+        assertEquals(6, tasks.size());
     }
 
     @Test
-    public void buildQueryTasks_shouldMapDateFieldsPerStatus() {
+    public void buildQueryTasks_shouldMapDateFieldsPerStatusWithoutProcessingTasks() {
         TaxDataRequest request = new TaxDataRequest();
         request.setCompany("3206980081");
 
@@ -53,12 +56,7 @@ public class TaxDataSupportTest {
                         && "genDateEnd".equals(t.getDateEndField())
         ));
 
-        assertTrue(tasks.stream().anyMatch(t ->
-                "7".equals(t.getExtendField3())
-                        && "processing".equals(t.getStatusType())
-                        && "updateTimeStart".equals(t.getDateStartField())
-                        && "updateTimeEnd".equals(t.getDateEndField())
-        ));
+        assertTrue(tasks.stream().noneMatch(t -> "processing".equals(t.getStatusType())));
 
         assertTrue(tasks.stream().anyMatch(t ->
                 "9".equals(t.getExtendField3())
@@ -86,17 +84,6 @@ public class TaxDataSupportTest {
 
     @Test
     public void buildTaxFromCondition_shouldUseStatusSpecificDateFields() {
-        TaxQueryTask processingTask = new TaxQueryTask();
-        processingTask.setExtendField3("7");
-        processingTask.setStatusType("processing");
-        processingTask.setDateStartField("updateTimeStart");
-        processingTask.setDateEndField("updateTimeEnd");
-
-        JSONObject processingParams = TaxDataSupport.buildTaxFromCondition(processingTask, "2026-03-26", "2026-04-10");
-        assertEquals("2026-03-26", processingParams.getString("updateTimeStart"));
-        assertEquals("2026-04-10", processingParams.getString("updateTimeEnd"));
-        assertEquals("1", processingParams.getString("isNeedCount"));
-
         TaxQueryTask paidTask = new TaxQueryTask();
         paidTask.setExtendField3("9");
         paidTask.setStatusType("paid");
@@ -113,6 +100,48 @@ public class TaxDataSupportTest {
         assertTrue(url.contains("querySwHisEpiTaxSuccessRecodes"));
         assertTrue(url.contains("fromCondition="));
         assertTrue(url.endsWith("_=1775694388083"));
+    }
+
+    @Test
+    public void buildTaxRequestUrl_shouldSupportExplicitPageSizeAndOffset() {
+        TaxQueryTask task = new TaxQueryTask();
+        task.setSourceUrl("querySwHisEpiTaxSuccessRecodes");
+
+        JSONObject params = new JSONObject();
+        params.put("extendField3", "9");
+        params.put("dealTimeStart", "2026-03-26");
+        params.put("dealTimeEnd", "2026-04-10");
+
+        String url = TaxDataSupport.buildTaxRequestUrl(task, params, 1775694388083L, 50, 100);
+
+        assertTrue(url.contains("querySwHisEpiTaxSuccessRecodes"));
+        assertTrue(url.contains("limit=50"));
+        assertTrue(url.contains("offset=100"));
+        assertTrue(url.endsWith("_=1775694388083"));
+    }
+
+    @Test
+    public void buildDetailUrls_shouldPreservePagingAndRequiredIdentifiers() {
+        String detailUrl = TaxDataSupport.buildTaxDetailRequestUrl("HEAD-1", 1775781026144L, 50, 0);
+        String categoryUrl = TaxDataSupport.buildTaxCategoryRequestUrl("SW-1", 1775781026147L, 50, 50);
+        String subUrl = TaxDataSupport.buildTaxSubRequestUrl("SW-1", "1", 1775781026148L, 50, 100);
+
+        assertTrue(detailUrl.contains("queryTaxDetailByExpAndPage"));
+        assertTrue(detailUrl.contains("taxHeadSeqNo=HEAD-1"));
+        assertTrue(detailUrl.contains("limit=50"));
+        assertTrue(detailUrl.contains("offset=0"));
+        assertTrue(detailUrl.endsWith("_=1775781026144"));
+
+        assertTrue(categoryUrl.contains("querySwHisEpiTaxcatgRecodes"));
+        assertTrue(categoryUrl.contains("swTaxId=SW-1"));
+        assertTrue(categoryUrl.contains("offset=50"));
+        assertTrue(categoryUrl.endsWith("_=1775781026147"));
+
+        assertTrue(subUrl.contains("querySwHisEpiTaxSubRecodes"));
+        assertTrue(subUrl.contains("swTaxId=SW-1"));
+        assertTrue(subUrl.contains("txcatgId=1"));
+        assertTrue(subUrl.contains("offset=100"));
+        assertTrue(subUrl.endsWith("_=1775781026148"));
     }
 
     @Test
@@ -148,5 +177,19 @@ public class TaxDataSupportTest {
         assertEquals("3206980081", response.getString("company"));
         assertEquals(1, response.getJSONArray("items").size());
         assertEquals(true, response.getBoolean("fileSaved"));
+    }
+
+    @Test
+    public void decryptTaxPayload_shouldUseFeeCipherForQuotedPayload() throws Exception {
+        String plain = "{\"errCode\":\"100\",\"rows\":[]}";
+        String encrypted = FeeCipher.encryptMenuTypeStr(plain);
+
+        RpaServiceImpl service = new RpaServiceImpl();
+        Method method = RpaServiceImpl.class.getDeclaredMethod("decryptTaxPayload", String.class);
+        method.setAccessible(true);
+
+        String decrypted = (String) method.invoke(service, JSONObject.toJSONString(encrypted));
+
+        assertEquals(plain, decrypted);
     }
 }
