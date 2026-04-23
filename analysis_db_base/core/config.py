@@ -66,6 +66,22 @@ class Config:
     export: ExportConfig = field(default_factory=ExportConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
 
+    def __post_init__(self):
+        if isinstance(self.database, dict):
+            self.database = DatabaseConfig(**self.database)
+        if isinstance(self.scheduler, dict):
+            self.scheduler = SchedulerConfig(**self.scheduler)
+        if isinstance(self.storage, dict):
+            self.storage = StorageConfig(**self.storage)
+        if isinstance(self.analysis, dict):
+            self.analysis = AnalysisConfig(**self.analysis)
+        if isinstance(self.slow_query, dict):
+            self.slow_query = SlowQueryConfig(**self.slow_query)
+        if isinstance(self.export, dict):
+            self.export = ExportConfig(**self.export)
+        if isinstance(self.logging, dict):
+            self.logging = LoggingConfig(**self.logging)
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Config:
         return cls(
