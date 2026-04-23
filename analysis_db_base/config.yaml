@@ -1,0 +1,28 @@
+database:
+  host: "rm-xxxx.mysql.rds.aliyuncs.com"
+  port: 3306
+  username: "readonly_user"
+  password: "your_password"
+  database_name: "your_database"
+scheduler:
+  enabled: true
+  cron: "0 2 * * *"
+storage:
+  history_dir: "./data/history"
+  retention_days: 90
+analysis:
+  top_n: 10
+  archive_threshold_gb: 10.0
+  archive_growth_threshold_gb: 1.0
+slow_query:
+  enabled: true
+  threshold_seconds: 1.0
+  top_n: 20
+export:
+  output_dir: "./data/reports"
+  formats: ["excel", "csv"]
+logging:
+  level: "INFO"
+  file: "./logs/app.log"
+  max_size_mb: 10
+  backup_count: 5
