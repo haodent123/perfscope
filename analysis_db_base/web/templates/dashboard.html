@@ -1,12 +1,287 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MySQL Growth Monitor Dashboard</title>
-</head>
-<body>
-    <h1>MySQL Growth Monitor Dashboard</h1>
-    <p>Dashboard content will be loaded via JavaScript.</p>
-</body>
-</html>
+{% extends "base.html" %}
+
+{% block title %}MySQL 增长监控仪表盘{% endblock %}
+
+{% block content %}
+<header>
+    <h1>{{ db_name }} - MySQL 增长监控</h1>
+    <div class="meta">最新快照时间: {{ snapshot_time }}</div>
+</header>
+
+<!-- 汇总卡片 -->
+<div class="cards-grid">
+    <div class="card">
+        <div class="card-title">总大小</div>
+        <div class="card-value">{{ total_size_gb }} GB</div>
+        <div class="card-sub">30天增长: {{ growth_30d_mb }} MB</div>
+    </div>
+    <div class="card">
+        <div class="card-title">表数量</div>
+        <div class="card-value">{{ table_count }}</div>
+        <div class="card-sub">数据库表总数</div>
+    </div>
+    <div class="card">
+        <div class="card-title">30天增长率</div>
+        <div class="card-value">{{ growth_30d_percent }}%</div>
+        <div class="card-sub">相比30天前</div>
+    </div>
+    <div class="card">
+        <div class="card-title">数据 / 索引</div>
+        <div class="card-value">{{ data_size_mb }} / {{ index_size_mb }}</div>
+        <div class="card-sub">MB (数据 / 索引)</div>
+    </div>
+</div>
+
+<!-- 图表区域 -->
+<div class="charts-row">
+    <div class="section">
+        <div class="section-title">增长趋势</div>
+        <div class="chart-container">
+            <canvas id="trendChart"></canvas>
+        </div>
+    </div>
+    <div class="section">
+        <div class="section-title">空间占比</div>
+        <div class="chart-container">
+            <canvas id="ratioChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- 表详情 -->
+<div class="section">
+    <div class="section-title">表详情</div>
+    <input type="text" id="tableSearch" class="search-box" placeholder="搜索表名..." oninput="filterTables()">
+    <div id="tablesContainer">
+        <div class="loading">加载中...</div>
+    </div>
+</div>
+
+<!-- Tab 区域 -->
+<div class="section">
+    <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('growth')">TOP 增长表</button>
+        <button class="tab-btn" onclick="switchTab('slow')">慢查询</button>
+        <button class="tab-btn" onclick="switchTab('archive')">归档建议</button>
+    </div>
+    <div id="tab-growth" class="tab-content active">
+        <div id="growthContainer"><div class="loading">加载中...</div></div>
+    </div>
+    <div id="tab-slow" class="tab-content">
+        <div id="slowContainer"><div class="loading">加载中...</div></div>
+    </div>
+    <div id="tab-archive" class="tab-content">
+        <div id="archiveContainer"><div class="loading">加载中...</div></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // 从模板上下文获取数据
+    const trendLabels = {{ trend_labels|tojson }};
+    const trendData = {{ trend_data|tojson }};
+    const dataSizeMb = {{ data_size_mb|default(0) }};
+    const indexSizeMb = {{ index_size_mb|default(0) }};
+
+    // 初始化增长趋势图
+    const trendCtx = document.getElementById('trendChart').getContext('2d');
+    new Chart(trendCtx, {
+        type: 'line',
+        data: {
+            labels: trendLabels,
+            datasets: [{
+                label: '总大小 (MB)',
+                data: trendData,
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                fill: true,
+                tension: 0.3,
+                pointRadius: 4,
+                pointBackgroundColor: '#667eea'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: { color: '#f0f0f0' }
+                },
+                x: {
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+
+    // 初始化空间占比图
+    const ratioCtx = document.getElementById('ratioChart').getContext('2d');
+    new Chart(ratioCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['数据空间', '索引空间'],
+            datasets: [{
+                data: [dataSizeMb, indexSizeMb],
+                backgroundColor: ['#667eea', '#764ba2'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { padding: 20 }
+                }
+            }
+        }
+    });
+
+    let allTables = [];
+
+    // 加载表详情
+    async function loadTables() {
+        try {
+            const res = await fetch('/api/tables');
+            const data = await res.json();
+            allTables = data.tables || [];
+            renderTables(allTables);
+        } catch (e) {
+            document.getElementById('tablesContainer').innerHTML = '<div class="empty-state">加载失败</div>';
+        }
+    }
+
+    function renderTables(tables) {
+        if (tables.length === 0) {
+            document.getElementById('tablesContainer').innerHTML = '<div class="empty-state">暂无数据</div>';
+            return;
+        }
+        let html = '<table><thead><tr>';
+        html += '<th>表名</th><th>引擎</th><th class="text-right">行数</th>';
+        html += '<th class="text-right">数据大小</th><th class="text-right">索引大小</th>';
+        html += '<th class="text-right">总大小</th><th class="text-right">30天增长</th>';
+        html += '</tr></thead><tbody>';
+        for (const t of tables) {
+            html += `<tr>
+                <td class="text-mono">${t.table_name}</td>
+                <td>${t.engine}</td>
+                <td class="text-right">${t.row_count.toLocaleString()}</td>
+                <td class="text-right">${t.data_size_mb.toFixed(2)} MB</td>
+                <td class="text-right">${t.index_size_mb.toFixed(2)} MB</td>
+                <td class="text-right">${t.total_size_mb.toFixed(2)} MB</td>
+                <td class="text-right">${t.growth_mb > 0 ? '+' : ''}${t.growth_mb.toFixed(2)} MB</td>
+            </tr>`;
+        }
+        html += '</tbody></table>';
+        document.getElementById('tablesContainer').innerHTML = html;
+    }
+
+    function filterTables() {
+        const q = document.getElementById('tableSearch').value.toLowerCase();
+        const filtered = allTables.filter(t => t.table_name.toLowerCase().includes(q));
+        renderTables(filtered);
+    }
+
+    // 加载 TOP 增长表
+    async function loadTopGrowth() {
+        try {
+            const res = await fetch('/api/growth/top?period=30d');
+            const data = await res.json();
+            const tables = data.tables || [];
+            if (tables.length === 0) {
+                document.getElementById('growthContainer').innerHTML = '<div class="empty-state">暂无数据</div>';
+                return;
+            }
+            let html = '<table><thead><tr><th>表名</th><th>引擎</th><th class="text-right">当前大小</th><th class="text-right">增长 (MB)</th><th class="text-right">增长率</th><th class="text-right">行增长</th></tr></thead><tbody>';
+            for (const t of tables) {
+                html += `<tr>
+                    <td class="text-mono">${t.table_name}</td>
+                    <td>${t.engine}</td>
+                    <td class="text-right">${t.current_size_mb.toFixed(2)} MB</td>
+                    <td class="text-right"><span class="badge badge-warning">+${t.growth_mb.toFixed(2)} MB</span></td>
+                    <td class="text-right">${t.growth_percent.toFixed(2)}%</td>
+                    <td class="text-right">${t.row_growth > 0 ? '+' : ''}${t.row_growth.toLocaleString()}</td>
+                </tr>`;
+            }
+            html += '</tbody></table>';
+            document.getElementById('growthContainer').innerHTML = html;
+        } catch (e) {
+            document.getElementById('growthContainer').innerHTML = '<div class="empty-state">加载失败</div>';
+        }
+    }
+
+    // 加载慢查询
+    async function loadSlowQueries() {
+        try {
+            const res = await fetch('/api/slow-queries');
+            const data = await res.json();
+            const queries = data.queries || [];
+            if (queries.length === 0) {
+                document.getElementById('slowContainer').innerHTML = '<div class="empty-state">暂无慢查询</div>';
+                return;
+            }
+            let html = '<table><thead><tr><th>SQL 摘要</th><th class="text-right">次数</th><th class="text-right">平均时间</th><th class="text-right">最大时间</th></tr></thead><tbody>';
+            for (const q of queries) {
+                html += `<tr>
+                    <td class="text-mono" title="${q.digest}">${q.query_sample || q.digest}</td>
+                    <td class="text-right">${q.count}</td>
+                    <td class="text-right">${q.avg_time_sec.toFixed(3)}s</td>
+                    <td class="text-right">${q.max_time_sec.toFixed(3)}s</td>
+                </tr>`;
+            }
+            html += '</tbody></table>';
+            document.getElementById('slowContainer').innerHTML = html;
+        } catch (e) {
+            document.getElementById('slowContainer').innerHTML = '<div class="empty-state">加载失败</div>';
+        }
+    }
+
+    // 加载归档建议
+    async function loadArchiveSuggestions() {
+        try {
+            const res = await fetch('/api/archive-suggestions');
+            const data = await res.json();
+            const suggestions = data.suggestions || [];
+            if (suggestions.length === 0) {
+                document.getElementById('archiveContainer').innerHTML = '<div class="empty-state">暂无归档建议</div>';
+                return;
+            }
+            let html = '<table><thead><tr><th>表名</th><th class="text-right">当前大小</th><th class="text-right">增长</th><th>建议</th></tr></thead><tbody>';
+            for (const s of suggestions) {
+                html += `<tr>
+                    <td class="text-mono">${s.table_name}</td>
+                    <td class="text-right">${s.current_size_mb.toFixed(2)} MB</td>
+                    <td class="text-right"><span class="badge badge-danger">+${s.growth_mb.toFixed(2)} MB</span></td>
+                    <td>${s.suggestion}</td>
+                </tr>`;
+            }
+            html += '</tbody></table>';
+            document.getElementById('archiveContainer').innerHTML = html;
+        } catch (e) {
+            document.getElementById('archiveContainer').innerHTML = '<div class="empty-state">加载失败</div>';
+        }
+    }
+
+    // Tab 切换
+    function switchTab(tab) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById('tab-' + tab).classList.add('active');
+    }
+
+    // 页面加载完成后初始化
+    document.addEventListener('DOMContentLoaded', () => {
+        loadTables();
+        loadTopGrowth();
+        loadSlowQueries();
+        loadArchiveSuggestions();
+    });
+</script>
+{% endblock %}

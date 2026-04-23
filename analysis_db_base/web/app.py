@@ -46,8 +46,8 @@ def api_dashboard():
 
 @app.get("/api/tables")
 def api_tables(
-    sort: str = Query("size", regex="^(size|growth|rows)$"),
-    order: str = Query("desc", regex="^(asc|desc)$"),
+    sort: str = Query("size", pattern="^(size|growth|rows)$"),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
 ):
     snapshots = storage.list_snapshots(config.database.database_name)
     if not snapshots:
@@ -97,7 +97,7 @@ def api_table_trend(
 
 @app.get("/api/growth/top")
 def api_growth_top(
-    period: str = Query("30d", regex="^(7d|30d|90d)$"),
+    period: str = Query("30d", pattern="^(7d|30d|90d)$"),
     n: int = Query(10, ge=1, le=50),
 ):
     period_days = int(period[:-1])
@@ -160,7 +160,7 @@ def api_collect():
 
 @app.get("/api/export")
 def api_export(
-    format: str = Query("excel", regex="^(excel|csv)$"),
+    format: str = Query("excel", pattern="^(excel|csv)$"),
 ):
     snapshot = storage.load_latest_snapshot(config.database.database_name)
     if snapshot is None:
