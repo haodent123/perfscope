@@ -26,6 +26,9 @@ public class I18nTranslationService {
     @Autowired
     private TranslationProperties properties;
 
+    @Autowired
+    private AsyncTranslationSaver asyncSaver;
+
     public String translate(String message, String langCode) {
         if (StringUtil.isEmpty(message)) {
             return message;
@@ -56,6 +59,7 @@ public class I18nTranslationService {
             String apiResult = apiClient.translate(message, "zh", mapLangCode(langCode));
             if (apiResult != null && !apiResult.equals(message)) {
                 cache.put(cacheKey, apiResult);
+                asyncSaver.add(cacheKey, apiResult, langCode);
                 return apiResult;
             }
         }
