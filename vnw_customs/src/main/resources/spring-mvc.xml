@@ -27,9 +27,6 @@
 	<!-- AOP 配置 -->
 	<aop:aspectj-autoproxy proxy-target-class="true" />
 
-	<!-- 启用定时任务注解 -->
-	<task:annotation-driven />
-
 	<!-- ApplicationContext-->
 	<bean class="org.jeecgframework.core.util.ApplicationContextUtil"></bean>
 	<!-- 配置缓存工具类（支持redis\ehcache切换）  
