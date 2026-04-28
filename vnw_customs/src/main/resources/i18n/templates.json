@@ -1,0 +1,56 @@
+[
+  {
+    "key": "common.delete.success.param",
+    "pattern": "^(.+?)删除成功$",
+    "templates": {
+      "zh-cn": "{0}删除成功",
+      "en": "{0} deleted successfully",
+      "vi-VN": "{0} đã xóa thành công"
+    }
+  },
+  {
+    "key": "common.delete.fail.param",
+    "pattern": "^(.+?)删除失败$",
+    "templates": {
+      "zh-cn": "{0}删除失败",
+      "en": "{0} delete failed",
+      "vi-VN": "{0} xóa thất bại"
+    }
+  },
+  {
+    "key": "common.add.success.param",
+    "pattern": "^(.+?)添加成功$",
+    "templates": {
+      "zh-cn": "{0}添加成功",
+      "en": "{0} added successfully",
+      "vi-VN": "{0} thêm thành công"
+    }
+  },
+  {
+    "key": "common.update.success.param",
+    "pattern": "^(.+?)更新成功$",
+    "templates": {
+      "zh-cn": "{0}更新成功",
+      "en": "{0} updated successfully",
+      "vi-VN": "{0} cập nhật thành công"
+    }
+  },
+  {
+    "key": "common.import.success",
+    "pattern": "^文件导入成功.*$",
+    "templates": {
+      "zh-cn": "文件导入成功",
+      "en": "File imported successfully",
+      "vi-VN": "Nhập tệp thành công"
+    }
+  },
+  {
+    "key": "common.import.fail",
+    "pattern": "^文件导入失败.*$",
+    "templates": {
+      "zh-cn": "文件导入失败",
+      "en": "File import failed",
+      "vi-VN": "Nhập tệp thất bại"
+    }
+  }
+]
