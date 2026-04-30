@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 export const apiClient = axios.create({
-  baseURL: '/api',
+  baseURL: '/jeecg-boot/loadcalc',
   headers: {
     'Content-Type': 'application/json',
   },
