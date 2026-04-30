@@ -1,32 +1,16 @@
 <template>
-  <div class="app-wrapper">
-    <AppHeader />
-    <main class="main-content">
-      <router-view />
-    </main>
-    <!-- StepNavigator is rendered inside each view for flexibility -->
+  <div class="loadcalc-container">
+    <router-view />
   </div>
 </template>
 
 <script setup lang="ts">
-import AppHeader from '@/components/AppHeader.vue'
+// 移除独立应用的初始化逻辑
 </script>
 
-<style scoped lang="scss">
-.app-wrapper {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: var(--color-bg);
-}
-.main-content {
-  flex: 1;
-  padding-top: var(--header-height);
-  padding-bottom: var(--navigator-height);
-  max-width: var(--content-max-width);
-  margin: 0 auto;
+<style scoped>
+.loadcalc-container {
   width: 100%;
-  padding-left: var(--space-lg);
-  padding-right: var(--space-lg);
+  height: 100%;
 }
 </style>
