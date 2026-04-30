@@ -1,0 +1,77 @@
+@use './variables.scss';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
+  color: var(--color-text);
+  background: var(--color-bg);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+}
+
+input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.btn-primary {
+  @include btn-base;
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+  &:hover {
+    background: var(--color-primary-hover);
+  }
+}
+
+.btn-secondary {
+  @include btn-base;
+  background: #fff;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  &:hover {
+    background: var(--color-bg-alt);
+  }
+}
+
+.btn-danger {
+  @include btn-base;
+  background: var(--color-danger);
+  color: #fff;
+  border: none;
+  &:hover {
+    background: #c82333;
+  }
+}
+
+.table-base {
+  width: 100%;
+  border-collapse: collapse;
+  th, td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
+  }
+  th {
+    font-weight: 600;
+    background: var(--color-bg-alt);
+  }
+  tr:hover {
+    background: var(--color-bg-hover);
+  }
+}
