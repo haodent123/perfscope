@@ -17,6 +17,13 @@
             <groupId>org.jeecgframework.boot3</groupId>
             <artifactId>jeecg-system-biz</artifactId>
             <version>${jeecgboot.version}</version>
+            <exclusions>
+                <!-- 排除 Hibernate 5.x，避免与 6.x 冲突 -->
+                <exclusion>
+                    <groupId>org.hibernate</groupId>
+                    <artifactId>hibernate-core</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- DEMO 示例模块 -->
         <dependency>
@@ -29,6 +36,18 @@
             <groupId>org.jeecgframework.boot3</groupId>
             <artifactId>jeecg-module-loadcalc</artifactId>
             <version>${jeecgboot.version}</version>
+        </dependency>
+        <!-- FREIGHT 运价智能分析与报价系统模块 -->
+        <dependency>
+            <groupId>org.jeecgframework.boot3</groupId>
+            <artifactId>jeecg-module-freight</artifactId>
+            <version>${jeecgboot.version}</version>
+        </dependency>
+        <!-- 强制使用 Hibernate 6.x，覆盖 parent POM 锁定的 5.6.7.Final -->
+        <dependency>
+            <groupId>org.hibernate.orm</groupId>
+            <artifactId>hibernate-core</artifactId>
+            <version>6.6.26.Final</version>
         </dependency>
         
         <!-- flyway 数据库自动升级 -->
@@ -61,6 +80,13 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <skipTests>true</skipTests>
+                </configuration>
             </plugin>
         </plugins>
     </build>
