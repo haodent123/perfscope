@@ -9,8 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.ArrayList;
-import java.util.List;
+import org.jeecg.common.exception.JeecgBootException;
 
 @Slf4j
 @Service
@@ -21,17 +20,13 @@ public class FreightImportServiceImpl implements IFreightImportService {
 
     @Override
     public FreightImportPreviewVO previewQuoteExcel(MultipartFile file) {
-        FreightImportPreviewVO result = new FreightImportPreviewVO();
-        result.setTotalRows(0);
-        result.setValidRows(0);
-        result.setInvalidRows(0);
-        result.setPreviewData(new ArrayList<>());
-        result.setWarnings(new ArrayList<>());
-        return result;
+        log.warn("【freight】历史报价批量导入预览功能尚未实现");
+        throw new JeecgBootException("历史报价批量导入功能开发中，请稍后重试");
     }
 
     @Override
     public boolean confirmImportQuote(MultipartFile file, String importId) {
-        return true;
+        log.warn("【freight】历史报价批量导入确认功能尚未实现");
+        throw new JeecgBootException("历史报价批量导入功能开发中，请稍后重试");
     }
 }

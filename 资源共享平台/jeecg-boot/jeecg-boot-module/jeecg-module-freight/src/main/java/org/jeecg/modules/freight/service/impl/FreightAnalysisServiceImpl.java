@@ -83,7 +83,7 @@ public class FreightAnalysisServiceImpl implements IFreightAnalysisService {
                 p.setDate(q.getBidDate());
                 p.setValue(q.getQuotePrice());
                 p.setCustomerName(q.getCustomerName());
-                if (q.getBidResult() != null && "1".equals(q.getBidResult().trim())) {
+                if (q.getBidResult() != null && q.getBidResult() == 1) {
                     winPoints.add(p);
                 } else {
                     losePoints.add(p);

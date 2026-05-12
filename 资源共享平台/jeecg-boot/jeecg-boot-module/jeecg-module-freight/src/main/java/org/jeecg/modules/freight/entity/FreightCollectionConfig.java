@@ -32,7 +32,7 @@ public class FreightCollectionConfig implements Serializable {
     private String cronExpr;
 
     @Excel(name = "是否启用", width = 10)
-    private String enabled;
+    private Integer enabled;
 
     @Excel(name = "上次采集时间", width = 20, format = "yyyy-MM-dd HH:mm:ss")
     @JsonFormat(timezone = "GMT+8", pattern = "yyyy-MM-dd HH:mm:ss")

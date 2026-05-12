@@ -55,7 +55,7 @@ public class FreightQuoteHistory implements Serializable {
     private BigDecimal quotePrice;
 
     @Excel(name = "中标结果", width = 15)
-    private String bidResult;
+    private Integer bidResult;
 
     @Excel(name = "投标日期", width = 20, format = "yyyy-MM-dd HH:mm:ss")
     @JsonFormat(timezone = "GMT+8", pattern = "yyyy-MM-dd HH:mm:ss")

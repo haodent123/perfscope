@@ -10,7 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.List;
 
 @Slf4j
@@ -22,6 +22,9 @@ public class FreightCollectionServiceImpl implements IFreightCollectionService {
 
     @Autowired
     private FreightCollectionConfigMapper configMapper;
+
+    @Autowired
+    private ManualCollector manualCollector;
 
     @Override
     public void runDailyCollection() {
@@ -37,11 +40,11 @@ public class FreightCollectionServiceImpl implements IFreightCollectionService {
         return collectors.stream()
             .filter(c -> c.getIndexName().equalsIgnoreCase(indexName))
             .findFirst()
-            .orElse(new ManualCollector());
+            .orElse(manualCollector);
     }
 
     private void updateCollectStatus(FreightCollectionConfig config, boolean success) {
-        config.setLastCollectTime(java.sql.Timestamp.valueOf(LocalDateTime.now()));
+        config.setLastCollectTime(new Date());
         config.setLastCollectStatus(success ? "SUCCESS" : "FAIL");
         configMapper.updateById(config);
     }
