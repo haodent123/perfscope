@@ -1,7 +1,7 @@
 package org.jeecg.modules.freight.service.impl;
 
 import lombok.extern.slf4j.Slf4j;
-import org.jeecg.modules.freight.collection.FreightCollector;
+import org.jeecg.modules.freight.collection.IndexCrawler;
 import org.jeecg.modules.freight.collection.ManualCollector;
 import org.jeecg.modules.freight.entity.FreightCollectionConfig;
 import org.jeecg.modules.freight.mapper.FreightCollectionConfigMapper;
@@ -18,7 +18,7 @@ import java.util.List;
 public class FreightCollectionServiceImpl implements IFreightCollectionService {
 
     @Autowired
-    private List<FreightCollector> collectors;
+    private List<IndexCrawler> crawlers;
 
     @Autowired
     private FreightCollectionConfigMapper configMapper;
@@ -30,14 +30,14 @@ public class FreightCollectionServiceImpl implements IFreightCollectionService {
     public void runDailyCollection() {
         List<FreightCollectionConfig> configs = configMapper.selectEnabled();
         for (FreightCollectionConfig config : configs) {
-            FreightCollector collector = findCollector(config.getIndexName());
-            boolean success = collector.collect(LocalDate.now());
+            IndexCrawler crawler = findCollector(config.getIndexName());
+            boolean success = !crawler.fetchLatest().isEmpty();
             updateCollectStatus(config, success);
         }
     }
 
-    private FreightCollector findCollector(String indexName) {
-        return collectors.stream()
+    private IndexCrawler findCollector(String indexName) {
+        return crawlers.stream()
             .filter(c -> c.getIndexName().equalsIgnoreCase(indexName))
             .findFirst()
             .orElse(manualCollector);
