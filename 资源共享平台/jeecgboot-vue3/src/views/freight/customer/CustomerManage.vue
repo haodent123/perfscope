@@ -95,6 +95,7 @@ import { ref, reactive, onMounted } from 'vue';
 import { PageWrapper } from '/@/components/Page';
 import { JDictSelectTag } from '/@/components/Form';
 import { getCustomerList, addCustomer, editCustomer, deleteCustomer } from '/@/api/freight/customer';
+import { defHttp } from '/@/utils/http/axios';
 import { message } from 'ant-design-vue';
 
 const searchText = ref('');
@@ -185,7 +186,18 @@ const handleDelete = async (id: string) => {
   }
 };
 
-onMounted(() => {
+onMounted(async () => {
+  try {
+    const res = await defHttp.get({ url: '/sys/dict/getDictItems/freight_customer_type' });
+    if (Array.isArray(res)) {
+      dictCache['freight_customer_type'] = res.map((item: any) => ({
+        value: item.value,
+        text: item.text || item.label,
+      }));
+    }
+  } catch (e) {
+    console.error('加载字典失败', e);
+  }
   loadList();
 });
 </script>

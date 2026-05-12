@@ -167,7 +167,7 @@
           :dataSource="previewData.previewData || []"
           size="small"
           :pagination="false"
-          scroll="{ y: 300 }"
+          :scroll="{ y: 300 }"
         />
         <div style="margin-top: 12px; text-align: right;">
           <a-button @click="previewVisible = false">取消</a-button>
@@ -313,8 +313,6 @@ const handleDelete = async (id: string) => {
 
 const previewVisible = ref(false);
 const previewData = reactive<any>({ totalRows: 0, validRows: 0, invalidRows: 0, previewData: [], warnings: [] });
-const importFile = ref<File | null>(null);
-
 const previewColumns = [
   { title: '客户', dataIndex: 'customerName', width: 120 },
   { title: '航线', dataIndex: 'routeCode', width: 100 },
@@ -337,7 +335,7 @@ const handleImportPreview = async ({ file }: any) => {
 
 const handleConfirmImport = async () => {
   try {
-    await confirmQuoteImport('batch_' + Date.now());
+    await confirmQuoteImport(previewData.importId);
     message.success('导入成功');
     previewVisible.value = false;
     loadData();

@@ -5,7 +5,7 @@ export interface QuoteParams {
   routeCode?: string;
   portFrom?: string;
   portTo?: string;
-  bidResult?: number;
+  bidResult?: string;
   transportType?: string;
   periodStart?: string;
   periodEnd?: string;
