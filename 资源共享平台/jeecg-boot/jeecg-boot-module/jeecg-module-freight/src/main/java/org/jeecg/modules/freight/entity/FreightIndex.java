@@ -35,6 +35,12 @@ public class FreightIndex implements Serializable {
     @Excel(name = "目的港", width = 15)
     private String portTo;
 
+    @Excel(name = "启运区域", width = 15)
+    private String areaFrom;
+
+    @Excel(name = "目的区域", width = 15)
+    private String areaTo;
+
     @Excel(name = "运输方式", width = 15)
     private String transportType;
 
