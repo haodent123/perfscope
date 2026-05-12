@@ -1,6 +1,6 @@
 package org.jeecg.modules.freight.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.modules.freight.dto.TrendQueryDTO;
 import org.jeecg.modules.freight.entity.FreightIndex;
@@ -12,7 +12,6 @@ import org.jeecg.modules.freight.vo.FreightTrend3VO;
 import org.jeecg.modules.freight.vo.FreightTrend4VO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,23 +28,8 @@ public class FreightAnalysisServiceImpl implements IFreightAnalysisService {
     private FreightQuoteHistoryMapper quoteMapper;
 
     @Override
-    public List<FreightTrend3VO> queryTrend3(TrendQueryDTO query) {
-        LambdaQueryWrapper<FreightIndex> wrapper = new LambdaQueryWrapper<>();
-
-        if (StringUtils.hasText(query.getTransportType())) {
-            wrapper.eq(FreightIndex::getTransportType, query.getTransportType());
-        }
-        if (StringUtils.hasText(query.getRouteCode())) {
-            wrapper.eq(FreightIndex::getRouteCode, query.getRouteCode());
-        }
-        if (query.getPeriodStart() != null) {
-            wrapper.ge(FreightIndex::getIndexDate, query.getPeriodStart());
-        }
-        if (query.getPeriodEnd() != null) {
-            wrapper.le(FreightIndex::getIndexDate, query.getPeriodEnd());
-        }
-
-        wrapper.orderByAsc(FreightIndex::getIndexDate);
+    public List<FreightTrend3VO> queryTrend3(QueryWrapper<FreightIndex> wrapper) {
+        wrapper.orderByAsc("index_date");
         List<FreightIndex> list = indexMapper.selectList(wrapper);
 
         return list.stream().map(item -> {
@@ -58,11 +42,11 @@ public class FreightAnalysisServiceImpl implements IFreightAnalysisService {
     }
 
     @Override
-    public FreightTrend4VO queryTrend4(TrendQueryDTO query) {
+    public FreightTrend4VO queryTrend4(QueryWrapper<FreightIndex> indexWrapper, QueryWrapper<FreightQuoteHistory> quoteWrapper, TrendQueryDTO query) {
         FreightTrend4VO result = new FreightTrend4VO();
 
-        // 1. 市场趋势线（同trend3）
-        List<FreightTrend3VO> trend3 = queryTrend3(query);
+        // 1. 市场趋势线
+        List<FreightTrend3VO> trend3 = queryTrend3(indexWrapper);
         result.setMarketLine(trend3.stream().map(item -> {
             FreightTrend4VO.MarketPoint p = new FreightTrend4VO.MarketPoint();
             p.setDate(item.getIndexDate());
@@ -71,29 +55,21 @@ public class FreightAnalysisServiceImpl implements IFreightAnalysisService {
             return p;
         }).collect(Collectors.toList()));
 
-        // 2. 历史报价打点
-        LambdaQueryWrapper<FreightQuoteHistory> wrapper = new LambdaQueryWrapper<>();
-        if (StringUtils.hasText(query.getTransportType())) {
-            wrapper.eq(FreightQuoteHistory::getTransportType, query.getTransportType());
-        }
-        if (StringUtils.hasText(query.getRouteCode())) {
-            wrapper.eq(FreightQuoteHistory::getRouteCode, query.getRouteCode());
-        }
+        // 2. 历史报价打点（按 bid_date 过滤，IM-1 修复）
         if (query.getPeriodStart() != null) {
-            wrapper.ge(FreightQuoteHistory::getPeriodStart, query.getPeriodStart());
+            quoteWrapper.ge("bid_date", query.getPeriodStart());
         }
         if (query.getPeriodEnd() != null) {
-            wrapper.le(FreightQuoteHistory::getPeriodEnd, query.getPeriodEnd());
+            quoteWrapper.le("bid_date", query.getPeriodEnd());
         }
 
-        List<FreightQuoteHistory> quotes = quoteMapper.selectList(wrapper);
+        List<FreightQuoteHistory> quotes = quoteMapper.selectList(quoteWrapper);
 
         List<FreightTrend4VO.QuotePoint> costPoints = new ArrayList<>();
         List<FreightTrend4VO.QuotePoint> winPoints = new ArrayList<>();
         List<FreightTrend4VO.QuotePoint> losePoints = new ArrayList<>();
 
         for (FreightQuoteHistory q : quotes) {
-            // 成本价打点
             if (q.getCostPrice() != null) {
                 FreightTrend4VO.QuotePoint p = new FreightTrend4VO.QuotePoint();
                 p.setDate(q.getBidDate());
@@ -102,7 +78,6 @@ public class FreightAnalysisServiceImpl implements IFreightAnalysisService {
                 costPoints.add(p);
             }
 
-            // 报价打点（按中标结果分类）
             if (q.getQuotePrice() != null) {
                 FreightTrend4VO.QuotePoint p = new FreightTrend4VO.QuotePoint();
                 p.setDate(q.getBidDate());
