@@ -1,29 +1,36 @@
 package org.jeecg.modules.freight.service.impl;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.jeecgframework.poi.excel.ExcelImportUtil;
 import org.jeecgframework.poi.excel.entity.ImportParams;
 import lombok.extern.slf4j.Slf4j;
 import org.jeecg.common.api.vo.Result;
 import org.jeecg.modules.freight.entity.FreightQuoteHistory;
-import org.jeecg.modules.freight.mapper.FreightQuoteHistoryMapper;
 import org.jeecg.modules.freight.service.IFreightImportService;
+import org.jeecg.modules.freight.service.IFreightQuoteHistoryService;
 import org.jeecg.modules.freight.vo.FreightImportPreviewVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
 public class FreightImportServiceImpl implements IFreightImportService {
 
     @Autowired
-    private FreightQuoteHistoryMapper quoteMapper;
+    private IFreightQuoteHistoryService quoteHistoryService;
 
-    private static final Map<String, List<FreightQuoteHistory>> PREVIEW_CACHE = new ConcurrentHashMap<>();
+    private final Cache<String, List<FreightQuoteHistory>> previewCache =
+        Caffeine.newBuilder()
+            .maximumSize(1000)
+            .expireAfterWrite(30, TimeUnit.MINUTES)
+            .build();
 
     @Override
     public FreightImportPreviewVO previewQuoteExcel(MultipartFile file) {
@@ -39,6 +46,7 @@ public class FreightImportServiceImpl implements IFreightImportService {
 
             int validRows = 0;
             int invalidRows = 0;
+            List<FreightQuoteHistory> validList = new ArrayList<>();
 
             for (int i = 0; i < list.size(); i++) {
                 FreightQuoteHistory item = list.get(i);
@@ -56,6 +64,7 @@ public class FreightImportServiceImpl implements IFreightImportService {
 
                 if (errors.isEmpty()) {
                     validRows++;
+                    validList.add(item);
                 } else {
                     invalidRows++;
                     warnings.add("第" + (i + 2) + "行: " + String.join(", ", errors));
@@ -68,17 +77,10 @@ public class FreightImportServiceImpl implements IFreightImportService {
             result.setPreviewData(previewData);
             result.setWarnings(warnings);
 
-            // 缓存有效数据供确认导入使用
-            if (validRows > 0) {
+            if (!validList.isEmpty()) {
                 String importId = "quote_" + System.currentTimeMillis();
                 result.setImportId(importId);
-                List<FreightQuoteHistory> validList = new ArrayList<>();
-                for (int i = 0; i < list.size(); i++) {
-                    if (validateRow(list.get(i)).isEmpty()) {
-                        validList.add(list.get(i));
-                    }
-                }
-                PREVIEW_CACHE.put(importId, validList);
+                previewCache.put(importId, validList);
             }
 
         } catch (Exception e) {
@@ -95,21 +97,20 @@ public class FreightImportServiceImpl implements IFreightImportService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Result<?> confirmImportQuote(String importId) {
-        List<FreightQuoteHistory> list = PREVIEW_CACHE.remove(importId);
+        List<FreightQuoteHistory> list = previewCache.getIfPresent(importId);
+        previewCache.invalidate(importId);
         if (list == null || list.isEmpty()) {
             return Result.error("预览数据已过期或不存在，请重新上传预览");
         }
         try {
-            quoteMapper.insert(list.get(0));
-            for (int i = 1; i < list.size(); i++) {
-                quoteMapper.insert(list.get(i));
-            }
+            quoteHistoryService.saveBatch(list);
             log.info("历史报价批量导入成功，共{}条", list.size());
             return Result.ok("导入成功，共" + list.size() + "条数据");
         } catch (Exception e) {
             log.error("历史报价批量导入失败", e);
-            return Result.error("导入失败: " + e.getMessage());
+            throw new RuntimeException("导入失败: " + e.getMessage(), e);
         }
     }
 
