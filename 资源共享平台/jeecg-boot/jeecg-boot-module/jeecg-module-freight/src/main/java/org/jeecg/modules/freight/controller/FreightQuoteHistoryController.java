@@ -6,8 +6,12 @@ import org.jeecg.common.aspect.annotation.AutoLog;
 import org.jeecg.common.system.base.controller.JeecgController;
 import org.jeecg.common.system.query.QueryGenerator;
 import org.jeecg.modules.freight.entity.FreightQuoteHistory;
+import org.jeecg.modules.freight.service.IFreightImportService;
 import org.jeecg.modules.freight.service.impl.FreightQuoteHistoryServiceImpl;
+import org.jeecg.modules.freight.vo.FreightImportPreviewVO;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.ModelAndView;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,5 +85,23 @@ public class FreightQuoteHistoryController extends JeecgController<FreightQuoteH
     @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
     public Result<?> importExcel(HttpServletRequest request, HttpServletResponse response) {
         return super.importExcel(request, response, FreightQuoteHistory.class);
+    }
+
+    @Autowired
+    private IFreightImportService importService;
+
+    @AutoLog(value = "报价历史-导入预览")
+    @RequiresPermissions("freight:quote_history:importExcel")
+    @PostMapping(value = "/importQuote/preview")
+    public Result<FreightImportPreviewVO> importQuotePreview(@RequestParam("file") MultipartFile file) {
+        FreightImportPreviewVO vo = importService.previewQuoteExcel(file);
+        return Result.ok(vo);
+    }
+
+    @AutoLog(value = "报价历史-确认导入")
+    @RequiresPermissions("freight:quote_history:importExcel")
+    @PostMapping(value = "/importQuote/confirm")
+    public Result<?> importQuoteConfirm(@RequestParam("importId") String importId) {
+        return importService.confirmImportQuote(importId);
     }
 }

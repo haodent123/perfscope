@@ -1,6 +1,9 @@
 package org.jeecg.modules.freight.service.impl;
 
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.entity.ImportParams;
 import lombok.extern.slf4j.Slf4j;
+import org.jeecg.common.api.vo.Result;
 import org.jeecg.modules.freight.entity.FreightQuoteHistory;
 import org.jeecg.modules.freight.mapper.FreightQuoteHistoryMapper;
 import org.jeecg.modules.freight.service.IFreightImportService;
@@ -9,7 +12,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
-import org.jeecg.common.exception.JeecgBootException;
+import java.math.BigDecimal;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @Service
@@ -18,15 +23,114 @@ public class FreightImportServiceImpl implements IFreightImportService {
     @Autowired
     private FreightQuoteHistoryMapper quoteMapper;
 
+    private static final Map<String, List<FreightQuoteHistory>> PREVIEW_CACHE = new ConcurrentHashMap<>();
+
     @Override
     public FreightImportPreviewVO previewQuoteExcel(MultipartFile file) {
-        log.warn("【freight】历史报价批量导入预览功能尚未实现");
-        throw new JeecgBootException("历史报价批量导入功能开发中，请稍后重试");
+        FreightImportPreviewVO result = new FreightImportPreviewVO();
+        List<Map<String, Object>> previewData = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+
+        try {
+            ImportParams params = new ImportParams();
+            params.setTitleRows(0);
+            params.setHeadRows(1);
+            List<FreightQuoteHistory> list = ExcelImportUtil.importExcel(file.getInputStream(), FreightQuoteHistory.class, params);
+
+            int validRows = 0;
+            int invalidRows = 0;
+
+            for (int i = 0; i < list.size(); i++) {
+                FreightQuoteHistory item = list.get(i);
+                List<String> errors = validateRow(item);
+
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("customerName", item.getCustomerName());
+                row.put("routeCode", item.getRouteCode());
+                row.put("costPrice", item.getCostPrice());
+                row.put("quotePrice", item.getQuotePrice());
+                row.put("bidResult", item.getBidResult());
+                row.put("bidDate", item.getBidDate());
+                row.put("valid", errors.isEmpty());
+                previewData.add(row);
+
+                if (errors.isEmpty()) {
+                    validRows++;
+                } else {
+                    invalidRows++;
+                    warnings.add("第" + (i + 2) + "行: " + String.join(", ", errors));
+                }
+            }
+
+            result.setTotalRows(list.size());
+            result.setValidRows(validRows);
+            result.setInvalidRows(invalidRows);
+            result.setPreviewData(previewData);
+            result.setWarnings(warnings);
+
+            // 缓存有效数据供确认导入使用
+            if (validRows > 0) {
+                String importId = "quote_" + System.currentTimeMillis();
+                result.setImportId(importId);
+                List<FreightQuoteHistory> validList = new ArrayList<>();
+                for (int i = 0; i < list.size(); i++) {
+                    if (validateRow(list.get(i)).isEmpty()) {
+                        validList.add(list.get(i));
+                    }
+                }
+                PREVIEW_CACHE.put(importId, validList);
+            }
+
+        } catch (Exception e) {
+            log.error("Excel预览解析失败", e);
+            warnings.add("解析异常: " + e.getMessage());
+            result.setTotalRows(0);
+            result.setValidRows(0);
+            result.setInvalidRows(0);
+            result.setPreviewData(previewData);
+            result.setWarnings(warnings);
+        }
+
+        return result;
     }
 
     @Override
-    public boolean confirmImportQuote(MultipartFile file, String importId) {
-        log.warn("【freight】历史报价批量导入确认功能尚未实现");
-        throw new JeecgBootException("历史报价批量导入功能开发中，请稍后重试");
+    public Result<?> confirmImportQuote(String importId) {
+        List<FreightQuoteHistory> list = PREVIEW_CACHE.remove(importId);
+        if (list == null || list.isEmpty()) {
+            return Result.error("预览数据已过期或不存在，请重新上传预览");
+        }
+        try {
+            quoteMapper.insert(list.get(0));
+            for (int i = 1; i < list.size(); i++) {
+                quoteMapper.insert(list.get(i));
+            }
+            log.info("历史报价批量导入成功，共{}条", list.size());
+            return Result.ok("导入成功，共" + list.size() + "条数据");
+        } catch (Exception e) {
+            log.error("历史报价批量导入失败", e);
+            return Result.error("导入失败: " + e.getMessage());
+        }
+    }
+
+    private List<String> validateRow(FreightQuoteHistory item) {
+        List<String> errors = new ArrayList<>();
+        if (isEmpty(item.getCustomerName())) {
+            errors.add("客户名称不能为空");
+        }
+        if (isEmpty(item.getRouteCode())) {
+            errors.add("航线编码不能为空");
+        }
+        if (item.getCostPrice() == null || item.getCostPrice().compareTo(BigDecimal.ZERO) < 0) {
+            errors.add("成本价不合法");
+        }
+        if (item.getQuotePrice() == null || item.getQuotePrice().compareTo(BigDecimal.ZERO) < 0) {
+            errors.add("报价不合法");
+        }
+        return errors;
+    }
+
+    private boolean isEmpty(String str) {
+        return str == null || str.trim().isEmpty();
     }
 }

@@ -12,4 +12,5 @@ public class FreightImportPreviewVO {
     private int invalidRows;
     private List<Map<String, Object>> previewData;
     private List<String> warnings;
+    private String importId;
 }
