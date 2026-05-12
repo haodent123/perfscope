@@ -77,3 +77,6 @@ ON DUPLICATE KEY UPDATE item_text = VALUES(item_text), item_value = VALUES(item_
 INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort_order, status, create_by, create_time)
 VALUES ('freight_dict_item_004_5', 'freight_dict_004', 'CCBFI', 'CCBFI', '中国沿海散货运价指数', 5, 1, 'admin', NOW())
 ON DUPLICATE KEY UPDATE item_text = VALUES(item_text), item_value = VALUES(item_value), description = VALUES(description), sort_order = VALUES(sort_order);
+INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort_order, status, create_by, create_time)
+VALUES ('freight_dict_item_004_6', 'freight_dict_004', 'FBX', 'FBX', 'Freightos Baltic Index 波罗的海货运指数', 6, 1, 'admin', NOW())
+ON DUPLICATE KEY UPDATE item_text = VALUES(item_text), item_value = VALUES(item_value), description = VALUES(description), sort_order = VALUES(sort_order);
