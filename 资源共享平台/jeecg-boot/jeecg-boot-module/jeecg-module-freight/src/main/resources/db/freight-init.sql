@@ -2,7 +2,7 @@
 -- 10 tables for freight rate analysis system
 
 CREATE TABLE IF NOT EXISTS freight_customer (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     customer_code VARCHAR(32) DEFAULT NULL COMMENT '客户编码',
     customer_name VARCHAR(128) NOT NULL COMMENT '客户名称',
     customer_type VARCHAR(16) DEFAULT 'CONTAINER' COMMENT '客户类型：CONTAINER/BULK',
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS freight_customer (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户档案';
 
 CREATE TABLE IF NOT EXISTS freight_port (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     port_code VARCHAR(32) NOT NULL COMMENT '港口代码（如 CNSHA）',
     port_name VARCHAR(64) DEFAULT NULL COMMENT '港口中文名',
     port_name_en VARCHAR(64) DEFAULT NULL COMMENT '港口英文名',
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS freight_port (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='港口基础表';
 
 CREATE TABLE IF NOT EXISTS freight_route (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     route_code VARCHAR(32) NOT NULL COMMENT '航线代码',
     route_name VARCHAR(64) DEFAULT NULL COMMENT '航线名称',
     transport_type VARCHAR(16) DEFAULT 'CONTAINER' COMMENT '运输类型：CONTAINER/BULK',
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS freight_route (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='航线基础表';
 
 CREATE TABLE IF NOT EXISTS freight_index (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     index_name VARCHAR(32) DEFAULT NULL COMMENT '指数名称（SCFI/CCFI/NCFI/BDI）',
     index_code VARCHAR(32) DEFAULT NULL COMMENT '指数代码',
     route_code VARCHAR(32) DEFAULT NULL COMMENT '关联航线',
@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS freight_index (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='外部运价指数';
 
 CREATE TABLE IF NOT EXISTS freight_quote_history (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     customer_id VARCHAR(64) DEFAULT NULL COMMENT '客户ID',
     customer_name VARCHAR(128) DEFAULT NULL COMMENT '客户名称',
     route_code VARCHAR(32) DEFAULT NULL COMMENT '航线代码',
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS freight_quote_history (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='历史报价库';
 
 CREATE TABLE IF NOT EXISTS freight_forecast (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     route_code VARCHAR(32) NOT NULL COMMENT '航线代码',
     transport_type VARCHAR(16) DEFAULT 'CONTAINER' COMMENT 'CONTAINER/BULK',
     period_start DATE DEFAULT NULL COMMENT '预测周期起',
@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS freight_forecast (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='航线价格预测';
 
 CREATE TABLE IF NOT EXISTS freight_customer_strategy (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     customer_id VARCHAR(64) DEFAULT NULL COMMENT '客户ID',
     customer_name VARCHAR(128) DEFAULT NULL COMMENT '客户名称',
     route_code VARCHAR(32) DEFAULT NULL COMMENT '航线代码',
@@ -142,7 +142,7 @@ CREATE TABLE IF NOT EXISTS freight_customer_strategy (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='客户报价策略';
 
 CREATE TABLE IF NOT EXISTS freight_calculate_log (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     customer_id VARCHAR(64) DEFAULT NULL COMMENT '客户ID',
     customer_name VARCHAR(128) DEFAULT NULL COMMENT '客户名称',
     route_code VARCHAR(32) DEFAULT NULL COMMENT '航线代码',
@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS freight_calculate_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='报价测算记录';
 
 CREATE TABLE IF NOT EXISTS freight_collection_config (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     index_name VARCHAR(32) NOT NULL COMMENT '指数名称',
     source_url VARCHAR(255) DEFAULT NULL COMMENT '数据源URL',
     collect_type VARCHAR(16) DEFAULT 'MANUAL' COMMENT '采集方式：API/SPIDER/FILE/MANUAL',
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS freight_collection_config (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据采集配置';
 
 CREATE TABLE IF NOT EXISTS freight_import_log (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     import_type VARCHAR(16) NOT NULL COMMENT '导入类型：INDEX/QUOTE/CUSTOMER/PORT/ROUTE',
     file_name VARCHAR(128) DEFAULT NULL COMMENT '文件名',
     total_rows INT DEFAULT 0 COMMENT '总条数',
@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS freight_import_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='批量导入日志';
 
 CREATE TABLE IF NOT EXISTS freight_index_route_mapping (
-    id BIGINT(20) NOT NULL COMMENT '主键',
+    id VARCHAR(32) NOT NULL COMMENT '主键',
     index_name VARCHAR(32) NOT NULL COMMENT '指数名称（CCFI/SCFI/NCFI/FBX）',
     index_route_code VARCHAR(32) NOT NULL COMMENT '指数源航线代码（如 CCFI-S01）',
     index_route_name VARCHAR(64) DEFAULT NULL COMMENT '指数源航线名称（如 日本航线）',
@@ -211,7 +211,7 @@ CREATE TABLE IF NOT EXISTS freight_index_route_mapping (
     update_by VARCHAR(64) DEFAULT NULL, update_time DATETIME DEFAULT NULL,
     sys_org_code VARCHAR(64) DEFAULT NULL, sys_company_code VARCHAR(64) DEFAULT NULL,
     PRIMARY KEY (id), UNIQUE KEY uk_index_route (index_name, index_route_code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运价指数航线映射表';
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运价指数航线映射表';
 
 -- ========================================================
 -- 航线映射预置数据
@@ -285,3 +285,19 @@ INSERT INTO freight_index_route_mapping (id, index_name, index_route_code, index
 (REPLACE(UUID(),'-',''), 'FBX', 'FBX03',   '中国-美东',   'CNSHA-USNYC',   'CNSHA', 'USNYC', 'USD/FEU', NULL),
 (REPLACE(UUID(),'-',''), 'FBX', 'FBX11',   '中国-欧洲',   'CNSHA-RTRTM',   'CNSHA', 'RTRTM', 'USD/FEU', NULL),
 (REPLACE(UUID(),'-',''), 'FBX', 'FBX13',   '中国-地中海', 'CNSHA-ITGOA',   'CNSHA', 'ITGOA', 'USD/FEU', NULL);
+
+-- ========================================================
+-- 采集配置预置数据
+-- ========================================================
+INSERT INTO freight_collection_config (id, index_name, source_url, collect_type, cron_expr, enabled, remark)
+VALUES
+('freight_coll_001', 'CCFI', 'https://www.sse.net.cn/index/singleIndex?indexType=ccfi', 'HTML_PARSE', '0 30 17 ? * FRI', 1, '中国出口集装箱运价指数-上海航运交易所'),
+('freight_coll_002', 'SCFI', 'https://www.sse.net.cn/index/singleIndex?indexType=scfi', 'HTML_PARSE', '0 30 17 ? * FRI', 1, '上海出口集装箱运价指数-上海航运交易所'),
+('freight_coll_003', 'NCFI', 'http://www.msri.cn/api/ncfi/line', 'HTTP', '0 30 17 ? * FRI', 1, '宁波出口集装箱运价指数-宁波航运交易所'),
+('freight_coll_004', 'FBX', 'https://app.terminal.freightos.com/api/v1/fbx/data', 'HTTP', '0 0 23 ? * FRI', 1, 'Freightos Baltic Index')
+ON DUPLICATE KEY UPDATE
+    source_url = VALUES(source_url),
+    collect_type = VALUES(collect_type),
+    cron_expr = VALUES(cron_expr),
+    enabled = VALUES(enabled),
+    remark = VALUES(remark);
