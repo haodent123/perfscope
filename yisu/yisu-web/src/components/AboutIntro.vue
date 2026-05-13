@@ -126,8 +126,29 @@ import CountUp from './CountUp.vue'
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .about-text .section-title {
+    font-size: 24px;
+  }
+
+  .about-text p {
+    font-size: 14px;
+  }
+
   .about-visual {
     grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .about-stats-card {
+    padding: 20px;
+  }
+
+  .asn {
+    font-size: 24px;
   }
 }
 </style>

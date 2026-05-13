@@ -97,4 +97,22 @@ const newsList = [
   margin: 0;
   line-height: 1.4;
 }
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .news-full-item {
+    padding: 16px;
+  }
+
+  .news-full-item h4 {
+    font-size: 14px;
+  }
+}
 </style>

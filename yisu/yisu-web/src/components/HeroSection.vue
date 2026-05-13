@@ -162,10 +162,12 @@ function onTouchEnd(e: Event) {
   }
 }
 
+let heroEl: Element | null = null
+
 onMounted(() => {
   startAutoplay()
   window.addEventListener('keydown', onKeyDown)
-  const heroEl = document.querySelector('.hero')
+  heroEl = document.querySelector('.hero')
   if (heroEl) {
     heroEl.addEventListener('touchstart', onTouchStart, { passive: true })
     heroEl.addEventListener('touchend', onTouchEnd, { passive: true })
@@ -175,6 +177,10 @@ onMounted(() => {
 onUnmounted(() => {
   if (intervalId) clearInterval(intervalId)
   window.removeEventListener('keydown', onKeyDown)
+  if (heroEl) {
+    heroEl.removeEventListener('touchstart', onTouchStart)
+    heroEl.removeEventListener('touchend', onTouchEnd)
+  }
 })
 </script>
 
@@ -377,6 +383,49 @@ onUnmounted(() => {
 
   .slider-arrow {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-title {
+    font-size: 26px;
+  }
+
+  .hero-desc {
+    font-size: 14px;
+  }
+
+  .hero-content {
+    padding: 48px 16px;
+  }
+
+  .hero-actions {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .hero-stats {
+    gap: 12px;
+  }
+
+  .stat-item :deep(.count-up-value) {
+    font-size: 22px;
+  }
+
+  .stat-unit {
+    font-size: 22px;
+  }
+
+  .stat-label {
+    font-size: 12px;
+  }
+
+  .container {
+    padding: 0 16px;
+  }
+
+  .hero-slider {
+    min-height: 520px;
   }
 }
 </style>

@@ -129,4 +129,29 @@ function handleQuery() {
     flex-direction: column;
   }
 }
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .track-tab {
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+
+  .track-input {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .track-btn {
+    padding: 10px 20px;
+    font-size: 13px;
+  }
+
+  .track-tip {
+    font-size: 11px;
+  }
+}
 </style>

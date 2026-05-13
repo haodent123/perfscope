@@ -130,4 +130,24 @@ function toggle(index: number) {
   font-size: 14px;
   line-height: 1.7;
 }
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .faq-q {
+    padding: 16px;
+    font-size: 14px;
+  }
+
+  .faq-a {
+    padding: 0 16px 16px;
+    font-size: 13px;
+  }
+}
 </style>

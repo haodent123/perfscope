@@ -54,4 +54,28 @@ defineProps<{
 .breadcrumb a:hover {
   color: var(--primary, #ff6b00);
 }
+
+@media (max-width: 768px) {
+  .page-hero {
+    padding: 48px 0 40px;
+  }
+
+  .page-hero h1 {
+    font-size: 28px;
+  }
+
+  .page-hero p {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page-hero h1 {
+    font-size: 24px;
+  }
+
+  .page-hero p {
+    font-size: 13px;
+  }
+}
 </style>

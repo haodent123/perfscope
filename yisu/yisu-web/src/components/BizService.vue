@@ -110,6 +110,14 @@ const cards = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
   .biz-cards {
     grid-template-columns: 1fr;
   }

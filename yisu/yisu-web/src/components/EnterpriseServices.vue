@@ -241,7 +241,7 @@ const services = [
   text-decoration: none;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .detail-services {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -250,6 +250,18 @@ const services = [
 @media (max-width: 480px) {
   .detail-services {
     grid-template-columns: 1fr;
+  }
+
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .section-desc {
+    font-size: 14px;
   }
 }
 </style>

@@ -69,8 +69,21 @@ const stats = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+
+  .stats-num {
+    font-size: 28px;
+  }
+
+  .stats-label {
+    font-size: 12px;
   }
 }
 </style>

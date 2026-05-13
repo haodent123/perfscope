@@ -137,12 +137,30 @@ const guides = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
   .guide-item {
     flex-direction: column;
     gap: 12px;
+    padding: 16px;
   }
+
   .guide-num {
     text-align: left;
+  }
+
+  .guide-content h4 {
+    font-size: 15px;
+  }
+
+  .guide-content p {
+    font-size: 13px;
   }
 }
 </style>

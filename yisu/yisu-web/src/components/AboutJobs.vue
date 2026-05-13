@@ -115,9 +115,22 @@ const jobs = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .section-desc {
+    font-size: 14px;
+  }
+
   .job-card {
     flex-direction: column;
     align-items: flex-start;
+    padding: 16px;
   }
 }
 </style>

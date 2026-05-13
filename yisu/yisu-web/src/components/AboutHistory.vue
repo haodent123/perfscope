@@ -119,6 +119,14 @@ const items = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
   .timeline-item {
     flex-direction: column;
     gap: 8px;

@@ -168,7 +168,7 @@ function navigate(link: string) {
   border: 1px solid var(--border-color, #333);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .send-cards {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -177,6 +177,14 @@ function navigate(link: string) {
 @media (max-width: 480px) {
   .send-cards {
     grid-template-columns: 1fr;
+  }
+
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
   }
 }
 </style>

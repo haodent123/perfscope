@@ -243,8 +243,25 @@ function submitForm() {
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .section-desc {
+    font-size: 14px;
+  }
+
   .form-row {
     grid-template-columns: 1fr;
+  }
+
+  .contact-form-wrap,
+  .contact-info-wrap {
+    padding: 20px;
   }
 }
 </style>

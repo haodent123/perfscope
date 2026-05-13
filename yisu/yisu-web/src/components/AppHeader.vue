@@ -79,60 +79,66 @@
       </button>
     </div>
 
-    <div v-show="mobileOpen" class="mobile-menu">
-      <ul class="mobile-nav-list">
-        <li v-for="item in menuStore.tree" :key="item.id" class="mobile-nav-item">
-          <RouterLink
-            v-if="item.path && !item.url"
-            :to="item.path"
-            class="mobile-nav-link"
-            active-class="active"
-            @click="mobileOpen = false"
-          >
-            {{ item.label }}
-          </RouterLink>
-          <a
-            v-else-if="item.url"
-            :href="item.url"
-            target="_blank"
-            rel="noopener"
-            class="mobile-nav-link"
-          >
-            {{ item.label }}
-          </a>
-          <span v-else class="mobile-nav-link">{{ item.label }}</span>
-
-          <ul v-if="item.children && item.children.length" class="mobile-subnav">
-            <li v-for="child in item.children" :key="child.id" class="mobile-subnav-item">
+    <transition name="mobile-fade">
+      <div v-show="mobileOpen" class="mobile-overlay" @click="onOverlayClick">
+        <div class="mobile-menu" @click.stop>
+          <ul class="mobile-nav-list">
+            <li v-for="item in menuStore.tree" :key="item.id" class="mobile-nav-item">
               <RouterLink
-                v-if="child.path && !child.url"
-                :to="child.path"
-                class="mobile-subnav-link"
+                v-if="item.path && !item.url"
+                :to="item.path"
+                class="mobile-nav-link"
                 active-class="active"
                 @click="mobileOpen = false"
               >
-                {{ child.label }}
+                {{ item.label }}
               </RouterLink>
               <a
-                v-else-if="child.url"
-                :href="child.url"
+                v-else-if="item.url"
+                :href="item.url"
                 target="_blank"
                 rel="noopener"
-                class="mobile-subnav-link"
+                class="mobile-nav-link"
+                @click="mobileOpen = false"
               >
-                {{ child.label }}
+                {{ item.label }}
               </a>
-              <span v-else class="mobile-subnav-link">{{ child.label }}</span>
+              <span v-else class="mobile-nav-link">{{ item.label }}</span>
+
+              <ul v-if="item.children && item.children.length" class="mobile-subnav">
+                <li v-for="child in item.children" :key="child.id" class="mobile-subnav-item">
+                  <RouterLink
+                    v-if="child.path && !child.url"
+                    :to="child.path"
+                    class="mobile-subnav-link"
+                    active-class="active"
+                    @click="mobileOpen = false"
+                  >
+                    {{ child.label }}
+                  </RouterLink>
+                  <a
+                    v-else-if="child.url"
+                    :href="child.url"
+                    target="_blank"
+                    rel="noopener"
+                    class="mobile-subnav-link"
+                    @click="mobileOpen = false"
+                  >
+                    {{ child.label }}
+                  </a>
+                  <span v-else class="mobile-subnav-link">{{ child.label }}</span>
+                </li>
+              </ul>
             </li>
           </ul>
-        </li>
-      </ul>
-    </div>
+        </div>
+      </div>
+    </transition>
   </header>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useMenuStore } from '@/stores/menu'
 import YButton from '@/components/YButton.vue'
 
@@ -153,12 +159,33 @@ function closeDropdown(id: string | number) {
   dropdownOpen.value[id] = false
 }
 
+function onOverlayClick() {
+  mobileOpen.value = false
+}
+
+function onKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && mobileOpen.value) {
+    mobileOpen.value = false
+  }
+}
+
+watch(mobileOpen, (open) => {
+  if (open) {
+    document.body.style.overflow = 'hidden'
+  } else {
+    document.body.style.overflow = ''
+  }
+})
+
 onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
+  window.addEventListener('keydown', onKeyDown)
 })
 
 onUnmounted(() => {
   window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('keydown', onKeyDown)
+  document.body.style.overflow = ''
 })
 </script>
 
@@ -307,10 +334,19 @@ onUnmounted(() => {
   transform: translateY(-7px) rotate(-45deg);
 }
 
-.mobile-menu {
+.mobile-overlay {
   display: none;
+  position: fixed;
+  inset: 64px 0 0 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 99;
+  overflow-y: auto;
+}
+
+.mobile-menu {
   background-color: var(--bg-card, #1a1a1a);
   border-top: 1px solid var(--border-color, #333);
+  padding: 16px 0;
 }
 
 .mobile-nav-list {
@@ -321,13 +357,18 @@ onUnmounted(() => {
 
 .mobile-nav-item {
   padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.mobile-nav-item:last-child {
+  border-bottom: none;
 }
 
 .mobile-nav-link {
   display: block;
   color: var(--text-primary, #fff);
   text-decoration: none;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   padding: 8px 0;
 }
@@ -358,6 +399,16 @@ onUnmounted(() => {
   color: var(--primary, #ff6b00);
 }
 
+.mobile-fade-enter-active,
+.mobile-fade-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.mobile-fade-enter-from,
+.mobile-fade-leave-to {
+  opacity: 0;
+}
+
 @media (max-width: 900px) {
   .desktop-nav,
   .header-cta {
@@ -368,7 +419,7 @@ onUnmounted(() => {
     display: block;
   }
 
-  .mobile-menu {
+  .mobile-overlay {
     display: block;
   }
 }

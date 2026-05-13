@@ -313,10 +313,16 @@ defineProps<{
   display: inline-flex;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .pain-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+  .trade-services {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
   .flow-steps {
     flex-wrap: wrap;
   }
@@ -326,20 +332,32 @@ defineProps<{
   .flow-arrow {
     display: none;
   }
-  .trade-services {
-    grid-template-columns: repeat(2, 1fr);
-  }
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
   .pain-grid {
     grid-template-columns: 1fr;
   }
+
   .flow-step {
     min-width: 100%;
   }
+
   .trade-services {
     grid-template-columns: 1fr;
+  }
+
+  .sol-cta {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

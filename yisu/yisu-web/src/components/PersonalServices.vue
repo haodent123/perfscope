@@ -148,8 +148,24 @@ const cards = [
 }
 
 @media (max-width: 480px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .section-title {
+    font-size: 24px;
+  }
+
+  .section-desc {
+    font-size: 14px;
+  }
+
   .personal-services-wrap {
     grid-template-columns: 1fr;
+  }
+
+  .personal-card {
+    padding: 24px;
   }
 }
 </style>
