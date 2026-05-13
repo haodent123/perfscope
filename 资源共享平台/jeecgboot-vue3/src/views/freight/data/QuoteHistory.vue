@@ -39,34 +39,49 @@
         </a-row>
 
         <!-- 筛选栏 -->
-        <a-form layout="inline" :model="queryParam" style="margin-bottom: 16px;">
-          <a-form-item label="客户">
-            <a-input v-model:value="queryParam.customerName" placeholder="客户名称" style="width: 140px;" />
-          </a-form-item>
-          <a-form-item label="航线">
-            <a-input v-model:value="queryParam.routeCode" placeholder="航线代码" style="width: 120px;" />
-          </a-form-item>
-          <a-form-item label="启运港">
-            <a-input v-model:value="queryParam.portFrom" placeholder="港口代码" style="width: 100px;" />
-          </a-form-item>
-          <a-form-item label="目的港">
-            <a-input v-model:value="queryParam.portTo" placeholder="港口代码" style="width: 100px;" />
-          </a-form-item>
-          <a-form-item label="中标结果">
-            <JDictSelectTag
-              v-model:value="queryParam.bidResult"
-              dictCode="freight_bid_result"
-              placeholder="全部"
-              style="width: 100px;"
-            />
-          </a-form-item>
-          <a-form-item label="日期">
-            <a-range-picker v-model:value="dateRange" format="YYYY-MM-DD" />
-          </a-form-item>
-          <a-form-item>
-            <a-button type="primary" @click="loadData">查询</a-button>
-            <a-button @click="resetQuery">重置</a-button>
-          </a-form-item>
+        <a-form :model="queryParam" style="margin-bottom: 16px;">
+          <a-row :gutter="16">
+            <a-col :span="6">
+              <a-form-item label="客户" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <a-input v-model:value="queryParam.customerName" placeholder="客户名称" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="航线" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <a-input v-model:value="queryParam.routeCode" placeholder="航线代码" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="启运港" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <a-input v-model:value="queryParam.portFrom" placeholder="港口代码" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="目的港" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <a-input v-model:value="queryParam.portTo" placeholder="港口代码" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <a-row :gutter="16">
+            <a-col :span="6">
+              <a-form-item label="中标结果" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <JDictSelectTag
+                  v-model:value="queryParam.bidResult"
+                  dictCode="freight_bid_result"
+                  placeholder="全部"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="12">
+              <a-form-item label="日期" :label-col="{ span: 4 }" :wrapper-col="{ span: 20 }">
+                <a-range-picker v-model:value="dateRange" format="YYYY-MM-DD" style="width: 100%;" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6" style="text-align: right;">
+              <a-button type="primary" @click="loadData">查询</a-button>
+              <a-button style="margin-left: 8px;" @click="resetQuery">重置</a-button>
+            </a-col>
+          </a-row>
         </a-form>
 
         <!-- 操作栏 -->

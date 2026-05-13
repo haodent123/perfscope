@@ -3,33 +3,43 @@
     <PageWrapper title="指数管理">
       <a-card>
         <!-- 筛选栏 -->
-        <a-form layout="inline" :model="queryParam" style="margin-bottom: 16px;">
-          <a-form-item label="指数名称">
-            <JDictSelectTag
-              v-model:value="queryParam.indexName"
-              dictCode="freight_index_name"
-              placeholder="请选择指数名称"
-              style="width: 160px;"
-            />
-          </a-form-item>
-          <a-form-item label="航线">
-            <a-input v-model:value="queryParam.routeCode" placeholder="航线代码" style="width: 140px;" />
-          </a-form-item>
-          <a-form-item label="运输类型">
-            <JDictSelectTag
-              v-model:value="queryParam.transportType"
-              dictCode="freight_transport_type"
-              placeholder="请选择"
-              style="width: 120px;"
-            />
-          </a-form-item>
-          <a-form-item label="日期">
-            <a-range-picker v-model:value="dateRange" format="YYYY-MM-DD" />
-          </a-form-item>
-          <a-form-item>
-            <a-button type="primary" @click="loadData">查询</a-button>
-            <a-button @click="resetQuery">重置</a-button>
-          </a-form-item>
+        <a-form :model="queryParam" style="margin-bottom: 16px;">
+          <a-row :gutter="16">
+            <a-col :span="6">
+              <a-form-item label="指数名称" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <JDictSelectTag
+                  v-model:value="queryParam.indexName"
+                  dictCode="freight_index_name"
+                  placeholder="请选择指数名称"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="航线" :label-col="{ span: 6 }" :wrapper-col="{ span: 18 }">
+                <a-input v-model:value="queryParam.routeCode" placeholder="航线代码" />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="运输类型" :label-col="{ span: 7 }" :wrapper-col="{ span: 17 }">
+                <JDictSelectTag
+                  v-model:value="queryParam.transportType"
+                  dictCode="freight_transport_type"
+                  placeholder="请选择"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :span="6">
+              <a-form-item label="日期" :label-col="{ span: 5 }" :wrapper-col="{ span: 19 }">
+                <a-range-picker v-model:value="dateRange" format="YYYY-MM-DD" style="width: 100%;" />
+              </a-form-item>
+            </a-col>
+          </a-row>
+          <a-row>
+            <a-col :span="24" style="text-align: right;">
+              <a-button type="primary" @click="loadData">查询</a-button>
+              <a-button style="margin-left: 8px;" @click="resetQuery">重置</a-button>
+            </a-col>
+          </a-row>
         </a-form>
 
         <!-- 操作栏 -->

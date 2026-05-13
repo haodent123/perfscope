@@ -10,4 +10,7 @@ public interface FreightCollectionConfigMapper extends BaseMapper<FreightCollect
 
     @Select("SELECT * FROM freight_collection_config WHERE enabled = 1")
     List<FreightCollectionConfig> selectEnabled();
+
+    @Select("SELECT * FROM freight_collection_config WHERE index_name = #{indexName} LIMIT 1")
+    FreightCollectionConfig selectByIndexName(String indexName);
 }

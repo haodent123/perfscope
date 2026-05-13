@@ -6,7 +6,9 @@ import org.jeecg.common.aspect.annotation.AutoLog;
 import org.jeecg.common.system.base.controller.JeecgController;
 import org.jeecg.common.system.query.QueryGenerator;
 import org.jeecg.modules.freight.entity.FreightCollectionConfig;
+import org.jeecg.modules.freight.service.IFreightCollectionService;
 import org.jeecg.modules.freight.service.impl.FreightCollectionConfigServiceImpl;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.ModelAndView;
 
@@ -23,6 +25,16 @@ import java.util.Arrays;
 @RestController
 @RequestMapping("/freight/collectionConfig")
 public class FreightCollectionConfigController extends JeecgController<FreightCollectionConfig, FreightCollectionConfigServiceImpl> {
+
+    @Autowired
+    private IFreightCollectionService collectionService;
+
+    @AutoLog(value = "采集配置-手动触发采集")
+    @RequiresPermissions("freight:collection_config:trigger")
+    @GetMapping(value = "/trigger/{indexName}")
+    public Result<String> triggerCollection(@PathVariable String indexName) {
+        return collectionService.triggerCollection(indexName);
+    }
 
     @AutoLog(value = "采集配置-分页列表查询")
     @RequiresPermissions("freight:collection_config:list")
