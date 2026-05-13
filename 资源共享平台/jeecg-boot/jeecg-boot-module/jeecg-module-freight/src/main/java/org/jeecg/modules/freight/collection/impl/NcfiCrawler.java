@@ -99,15 +99,17 @@ public class NcfiCrawler implements IndexCrawler {
             }
 
             JSONObject json = JSON.parseObject(response.getBody());
-            if (json.getIntValue("code") != 200) {
-                log.warn("NCFI 航线列表响应异常: {}", json.getString("msg"));
+            // NCFI names 接口返回: {"errCode":0,"errMsg":"...","result":["综合指数",...]}
+            if (json.getIntValue("errCode") != 0) {
+                log.warn("NCFI 航线列表响应异常: {}", json.getString("errMsg"));
                 return names;
             }
 
-            JSONArray data = json.getJSONArray("data");
-            for (int i = 0; i < data.size(); i++) {
-                JSONObject item = data.getJSONObject(i);
-                names.add(item.getString("name"));
+            JSONArray resultArr = json.getJSONArray("result");
+            if (resultArr != null) {
+                for (int i = 0; i < resultArr.size(); i++) {
+                    names.add(resultArr.getString(i));
+                }
             }
         } catch (Exception e) {
             log.error("NCFI 获取航线列表失败: {}", e.getMessage(), e);
@@ -143,12 +145,13 @@ public class NcfiCrawler implements IndexCrawler {
             }
 
             JSONObject json = JSON.parseObject(response.getBody());
-            if (json.getIntValue("code") != 200) {
-                log.warn("NCFI 数据响应异常: {}", json.getString("msg"));
+            // NCFI line 接口返回: {"errCode":0,"errMsg":"...","result":[...]}
+            if (json.getIntValue("errCode") != 0) {
+                log.warn("NCFI 数据响应异常: {}", json.getString("errMsg"));
                 return result;
             }
 
-            JSONArray data = json.getJSONArray("data");
+            JSONArray data = json.getJSONArray("result");
             for (int i = 0; i < data.size(); i++) {
                 JSONObject routeObj = data.getJSONObject(i);
                 String routeName = routeObj.getString("name");
