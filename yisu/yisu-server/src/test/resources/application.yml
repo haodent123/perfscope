@@ -4,10 +4,18 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password:
+  sql:
+    init:
+      schema-locations: classpath:schema.sql
+      mode: always
+      data-locations: classpath:data.sql
+      continue-on-error: true
   cache:
     type: simple
 
 mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
   global-config:
     db-config:
       logic-delete-field: isDeleted

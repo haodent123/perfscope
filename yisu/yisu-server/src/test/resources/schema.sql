@@ -1,0 +1,40 @@
+-- H2 compatible schema for tests
+
+CREATE TABLE IF NOT EXISTS site_menu (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    parent_id BIGINT DEFAULT NULL,
+    label VARCHAR(100) NOT NULL,
+    link VARCHAR(500) NOT NULL,
+    target VARCHAR(20) DEFAULT '_self',
+    sort_order INT DEFAULT 0,
+    icon VARCHAR(200) DEFAULT NULL,
+    is_deleted TINYINT DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS site_config (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    config_type VARCHAR(50) NOT NULL,
+    config_key VARCHAR(100) NOT NULL,
+    config_value TEXT,
+    sort_order INT DEFAULT 0,
+    is_deleted TINYINT DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS site_page_block (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    page_key VARCHAR(50) NOT NULL,
+    block_key VARCHAR(100) NOT NULL,
+    tab_key VARCHAR(100) DEFAULT NULL,
+    title VARCHAR(200) DEFAULT NULL,
+    description TEXT DEFAULT NULL,
+    content_json LONGTEXT,
+    visible TINYINT DEFAULT 1,
+    sort_order INT DEFAULT 0,
+    is_deleted TINYINT DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
