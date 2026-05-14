@@ -42,6 +42,17 @@ public class FreightAnalysisController extends JeecgController<FreightIndex, Fre
         if (query.getPeriodEnd() != null) {
             wrapper.le("index_date", query.getPeriodEnd());
         }
+        // 未筛选航线时只显示各指数综合指数，避免分航线数据混在一起
+        boolean hasRouteFilter = query.getRouteCode() != null && !query.getRouteCode().trim().isEmpty();
+        boolean hasAreaFilter = query.getAreaTo() != null && !query.getAreaTo().trim().isEmpty();
+
+        if (hasRouteFilter) {
+            wrapper.eq("index_code", query.getRouteCode());
+        } else if (hasAreaFilter) {
+            wrapper.eq("area_to", query.getAreaTo());
+        } else {
+            wrapper.apply("index_code like '%-T'");
+        }
         List<FreightTrend3VO> list = analysisService.queryTrend3(wrapper);
         return Result.ok(list);
     }
@@ -57,6 +68,17 @@ public class FreightAnalysisController extends JeecgController<FreightIndex, Fre
         }
         if (query.getPeriodEnd() != null) {
             indexWrapper.le("index_date", query.getPeriodEnd());
+        }
+        // 未筛选航线时只显示各指数综合指数
+        boolean hasRouteFilter = query.getRouteCode() != null && !query.getRouteCode().trim().isEmpty();
+        boolean hasAreaFilter = query.getAreaTo() != null && !query.getAreaTo().trim().isEmpty();
+
+        if (hasRouteFilter) {
+            indexWrapper.eq("index_code", query.getRouteCode());
+        } else if (hasAreaFilter) {
+            indexWrapper.eq("area_to", query.getAreaTo());
+        } else {
+            indexWrapper.apply("index_code like '%-T'");
         }
 
         QueryWrapper<FreightQuoteHistory> quoteWrapper = QueryGenerator.initQueryWrapper(quoteEntity, req.getParameterMap());
