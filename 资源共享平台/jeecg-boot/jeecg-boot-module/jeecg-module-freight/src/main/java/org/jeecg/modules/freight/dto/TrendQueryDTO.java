@@ -7,14 +7,13 @@ import java.util.Date;
 
 @Data
 public class TrendQueryDTO {
-    private String transportType;   // CONTAINER / BULK
-    private String routeCode;       // 航线代码
-    private String portFrom;        // 启运港
-    private String portTo;          // 目的港
+    private String transportType;
+    private String routeCode;
+    private String areaTo;
 
     @DateTimeFormat(pattern = "yyyy-MM-dd")
-    private Date periodStart;       // 周期起
+    private Date periodStart;
 
     @DateTimeFormat(pattern = "yyyy-MM-dd")
-    private Date periodEnd;         // 周期止
+    private Date periodEnd;
 }
