@@ -4,14 +4,31 @@
       <a-card>
         <!-- 筛选条件 -->
         <a-form layout="inline" :model="queryParam">
+          <a-form-item label="出口区域">
+            <a-select
+              v-model:value="queryParam.areaTo"
+              placeholder="请选择出口区域"
+              allowClear
+              style="width: 160px"
+              @change="onAreaToChange"
+            >
+              <a-select-option v-for="area in areaToOptions" :key="area" :value="area">
+                {{ area }}
+              </a-select-option>
+            </a-select>
+          </a-form-item>
           <a-form-item label="航线">
-            <a-input v-model:value="queryParam.routeCode" placeholder="航线代码" />
-          </a-form-item>
-          <a-form-item label="启运港">
-            <a-input v-model:value="queryParam.portFrom" placeholder="启运港代码" />
-          </a-form-item>
-          <a-form-item label="目的港">
-            <a-input v-model:value="queryParam.portTo" placeholder="目的港代码" />
+            <a-select
+              v-model:value="queryParam.routeCode"
+              placeholder="请选择航线"
+              allowClear
+              style="width: 220px"
+              :disabled="!queryParam.areaTo"
+            >
+              <a-select-option v-for="route in routeOptions" :key="route.indexRouteCode" :value="route.indexRouteCode">
+                {{ route.indexRouteCode }} {{ route.indexRouteName }}
+              </a-select-option>
+            </a-select>
           </a-form-item>
           <a-form-item label="周期起">
             <a-date-picker v-model:value="queryParam.periodStart" format="YYYY-MM-DD" />
@@ -46,7 +63,7 @@
 import { ref, onMounted, nextTick, watch } from 'vue';
 import { PageWrapper } from '/@/components/Page';
 import { useECharts } from '/@/hooks/web/useECharts';
-import { getTrend3, getTrend4 } from '/@/api/freight/analysis';
+import { getTrend3, getTrend4, getAreaToList, getRoutesByAreaTo } from '/@/api/freight/analysis';
 import dayjs from 'dayjs';
 
 const chart3Ref = ref<HTMLDivElement | null>(null);
@@ -57,25 +74,52 @@ const { setOptions: setChart4 } = useECharts(chart4Ref);
 
 const activeKey = ref('CONTAINER');
 const loading = ref(false);
+const areaToOptions = ref<string[]>([]);
+const routeOptions = ref<any[]>([]);
 
 const queryParam = ref({
   transportType: 'CONTAINER',
-  routeCode: '',
-  portFrom: '',
-  portTo: '',
-  periodStart: null,
-  periodEnd: null,
+  routeCode: undefined as string | undefined,
+  areaTo: undefined as string | undefined,
+  periodStart: null as any,
+  periodEnd: null as any,
 });
+
+const loadAreaToOptions = async () => {
+  try {
+    const res = await getAreaToList();
+    areaToOptions.value = res || [];
+  } catch (error) {
+    console.error('加载出口区域失败', error);
+  }
+};
+
+const onAreaToChange = async (areaTo: string) => {
+  queryParam.value.routeCode = undefined;
+  routeOptions.value = [];
+  if (areaTo) {
+    try {
+      const res = await getRoutesByAreaTo(areaTo);
+      routeOptions.value = res || [];
+    } catch (error) {
+      console.error('加载航线列表失败', error);
+    }
+  }
+};
 
 const loadData = async () => {
   loading.value = true;
   try {
-    const params: any = { ...queryParam.value };
-    if (params.periodStart) {
-      params.periodStart = dayjs(params.periodStart).format('YYYY-MM-DD');
+    const params: any = {
+      transportType: queryParam.value.transportType,
+      routeCode: queryParam.value.routeCode,
+      areaTo: queryParam.value.areaTo,
+    };
+    if (queryParam.value.periodStart) {
+      params.periodStart = dayjs(queryParam.value.periodStart).format('YYYY-MM-DD');
     }
-    if (params.periodEnd) {
-      params.periodEnd = dayjs(params.periodEnd).format('YYYY-MM-DD');
+    if (queryParam.value.periodEnd) {
+      params.periodEnd = dayjs(queryParam.value.periodEnd).format('YYYY-MM-DD');
     }
 
     const [trend3Res, trend4Res] = await Promise.all([
@@ -98,26 +142,29 @@ const renderChart3 = (data: any[], setOptions: (opts: any) => void) => {
     return;
   }
 
-  const dates = data.map((item: any) => dayjs(item.indexDate).format('YYYY-MM-DD'));
-  const seriesMap: Record<string, number[]> = {};
+  // 日期去重排序，生成统一 X 轴
+  const dates = [...new Set(data.map((item: any) => dayjs(item.indexDate).format('YYYY-MM-DD')))].sort();
 
+  // 按 indexName 分组，按日期对齐数据
+  const seriesDataMap: Record<string, Record<string, number>> = {};
   data.forEach((item: any) => {
-    if (!seriesMap[item.indexName]) {
-      seriesMap[item.indexName] = [];
+    const date = dayjs(item.indexDate).format('YYYY-MM-DD');
+    if (!seriesDataMap[item.indexName]) {
+      seriesDataMap[item.indexName] = {};
     }
-    seriesMap[item.indexName].push(item.indexValue);
+    seriesDataMap[item.indexName][date] = item.indexValue;
   });
 
-  const series = Object.keys(seriesMap).map((name) => ({
+  const series = Object.keys(seriesDataMap).map((name) => ({
     name,
     type: 'line',
-    data: seriesMap[name],
+    data: dates.map((date) => seriesDataMap[name][date] ?? '-'),
     smooth: true,
   }));
 
   setOptions({
     tooltip: { trigger: 'axis' },
-    legend: { data: Object.keys(seriesMap) },
+    legend: { data: Object.keys(seriesDataMap) },
     xAxis: { type: 'category', data: dates },
     yAxis: { type: 'value', name: '指数值' },
     series,
@@ -135,11 +182,12 @@ const renderChart4 = (data: any, setOptions: (opts: any) => void) => {
   const winPoints = data.winPoints || [];
   const losePoints = data.losePoints || [];
 
+  // 日期去重排序
   const allDates = [...new Set(marketLine.map((item: any) => dayjs(item.date).format('YYYY-MM-DD')))].sort();
 
   const series: any[] = [];
 
-  // 市场指数线
+  // 市场指数线 - 按日期对齐
   const indexNames = [...new Set(marketLine.map((item: any) => item.indexName))];
   indexNames.forEach((name) => {
     const items = marketLine.filter((item: any) => item.indexName === name);
@@ -147,7 +195,7 @@ const renderChart4 = (data: any, setOptions: (opts: any) => void) => {
     series.push({
       name: name as string,
       type: 'line',
-      data: allDates.map((date) => dataMap.get(date) || '-'),
+      data: allDates.map((date) => dataMap.get(date) ?? '-'),
       smooth: true,
     });
   });
@@ -196,12 +244,12 @@ const renderChart4 = (data: any, setOptions: (opts: any) => void) => {
 const resetQuery = () => {
   queryParam.value = {
     transportType: activeKey.value,
-    routeCode: '',
-    portFrom: '',
-    portTo: '',
+    routeCode: undefined,
+    areaTo: undefined,
     periodStart: null,
     periodEnd: null,
   };
+  routeOptions.value = [];
   loadData();
 };
 
@@ -217,6 +265,7 @@ watch(activeKey, (val) => {
 });
 
 onMounted(() => {
+  loadAreaToOptions();
   nextTick(() => {
     loadData();
   });
