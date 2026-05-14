@@ -30,14 +30,14 @@ const btn = computed(() => themeStore.getButtonPreset(props.preset))
 const buttonStyle = computed(() => {
   const p = btn.value
   const hovered = isHovered.value
-  return {
+  const bg = hovered && p.hoverBackgroundColor ? p.hoverBackgroundColor : p.backgroundColor
+  const style: Record<string, string | undefined> = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     cursor: 'pointer',
     transition: 'all 0.3s ease',
     textDecoration: 'none',
-    backgroundColor: hovered && p.hoverBackgroundColor ? p.hoverBackgroundColor : p.backgroundColor,
     color: hovered && p.hoverColor ? p.hoverColor : p.color,
     borderColor: hovered && p.hoverBorderColor ? p.hoverBorderColor : p.borderColor,
     borderWidth: p.borderWidth,
@@ -49,6 +49,12 @@ const buttonStyle = computed(() => {
     boxShadow: p.boxShadow,
     transform: hovered && p.hoverTransform ? p.hoverTransform : undefined,
   }
+  if (bg && bg.includes('gradient')) {
+    style.background = bg
+  } else {
+    style.backgroundColor = bg
+  }
+  return style
 })
 </script>
 
