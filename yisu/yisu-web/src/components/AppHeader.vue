@@ -2,7 +2,7 @@
   <header class="header" :class="{ scrolled: hasShadow }">
     <div class="container header-inner">
       <!-- Logo -->
-      <RouterLink to="/home" class="logo" @click.prevent="navigateTo('home')">
+      <RouterLink to="/home" class="logo">
         <div class="logo-icon">
           <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
             <path d="M20 2L36 11V29L20 38L4 29V11L20 2Z" fill="url(#logoGrad)"/>
@@ -122,21 +122,21 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 const route = useRoute()
-const router = useRouter()
 const hasShadow = ref(false)
 const mobileOpen = ref(false)
+watch(mobileOpen, (open: boolean) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+})
 
 function isActive(name: string) {
   return route.name === name || route.path.startsWith('/' + name)
 }
 
-function navigateTo(name: string) {
-  router.push({ name })
-}
+
 
 function onScroll() {
   hasShadow.value = window.scrollY > 20

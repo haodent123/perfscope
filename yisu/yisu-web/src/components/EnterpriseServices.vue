@@ -142,12 +142,12 @@ const services = [
 .section-title {
   font-size: 28px;
   font-weight: 700;
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   margin: 0 0 12px;
 }
 
 .section-desc {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 16px;
   margin: 0 auto;
   max-width: 640px;
@@ -161,8 +161,8 @@ const services = [
 }
 
 .detail-service-card {
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
+  background-color: var(--bg-card, #FFFFFF);
+  border: 1px solid var(--border-color, #E2E8F0);
   border-radius: var(--radius-md, 8px);
   overflow: hidden;
   transition: all 0.3s ease;
@@ -173,7 +173,7 @@ const services = [
 .detail-service-card:hover {
   transform: translateY(-4px);
   border-color: var(--accent);
-  box-shadow: var(--shadow-lg, 0 8px 24px rgba(0, 0, 0, 0.4));
+  box-shadow: var(--shadow-lg, 0 10px 40px rgba(0, 0, 0, 0.12));
 }
 
 .ds-header {
@@ -191,14 +191,14 @@ const services = [
 }
 
 .ds-header h3 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 18px;
   font-weight: 700;
   margin: 0 0 4px;
 }
 
 .ds-header p {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 13px;
   margin: 0;
 }
@@ -209,7 +209,7 @@ const services = [
 }
 
 .ds-desc {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 14px;
   line-height: 1.7;
   margin-bottom: 16px;
@@ -223,8 +223,8 @@ const services = [
 
 .ds-feat {
   font-size: 13px;
-  color: var(--text-primary, #fff);
-  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary, #0F172A);
+  background: rgba(29, 78, 216, 0.05);
   padding: 6px 10px;
   border-radius: var(--radius-sm, 4px);
 }
@@ -233,7 +233,7 @@ const services = [
   display: flex;
   gap: 12px;
   padding: 16px 24px 24px;
-  border-top: 1px solid var(--border-color, #333);
+  border-top: 1px solid var(--border-color, #E2E8F0);
 }
 
 .btn-primary-link,

@@ -1,5 +1,4 @@
 import axios from 'axios'
-import type { MenuNode } from '@/stores/menu'
 
 export const api = axios.create({
   baseURL: '/api',
@@ -25,8 +24,6 @@ export interface PageBlock {
 export const fetchThemeConfig = (): Promise<ThemeApiResponse> =>
   api.get('/config/theme').then(r => r.data)
 
-export const fetchMenuTree = (): Promise<MenuNode[]> =>
-  api.get('/config/menu/tree').then(r => r.data)
 
 export const fetchPageBlocks = (pageKey: string): Promise<PageBlock[]> =>
   api.get(`/config/page/${pageKey}`).then(r => r.data)
