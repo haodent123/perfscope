@@ -5,29 +5,28 @@
         <h2 class="section-title">寄件服务入口</h2>
       </div>
       <div class="send-cards">
-        <a
+        <component
+          :is="card.link?.startsWith('http') ? 'a' : card.disabled ? 'div' : RouterLink"
           v-for="(card, index) in cards"
           :key="index"
-          :href="card.link"
+          :href="card.link?.startsWith('http') ? card.link : undefined"
+          :to="!card.disabled && !card.link?.startsWith('http') ? card.link : undefined"
           :target="card.link?.startsWith('http') ? '_blank' : undefined"
           class="send-card"
           :class="{ disabled: card.disabled }"
-          @click.prevent="card.disabled ? undefined : navigate(card.link)"
         >
           <div class="send-card-icon">{{ card.icon }}</div>
           <h3>{{ card.title }}</h3>
           <p>{{ card.desc }}</p>
           <span class="card-action" :class="card.btnStyle">{{ card.btn }}</span>
-        </a>
+        </component>
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-
-const router = useRouter()
+import { RouterLink } from 'vue-router'
 
 const cards = [
   {
@@ -64,14 +63,6 @@ const cards = [
     disabled: true,
   },
 ]
-
-function navigate(link: string) {
-  if (link.startsWith('http')) {
-    window.open(link, '_blank')
-  } else {
-    router.push(link)
-  }
-}
 </script>
 
 <style scoped>

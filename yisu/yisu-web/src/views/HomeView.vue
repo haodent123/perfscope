@@ -14,7 +14,22 @@
           </p>
         </div>
         <div class="services-grid">
-          <ServiceCard v-for="(card, index) in serviceCards" :key="index" :data="card" />
+          <RouterLink
+            v-for="(card, index) in serviceCards"
+            :key="index"
+            :to="card.route"
+            class="service-card"
+            :class="{ featured: card.featured }"
+          >
+            <div v-if="card.featured" class="service-badge-tag">推荐</div>
+            <div class="service-icon" v-html="card.icon"></div>
+            <h3>{{ card.title }}</h3>
+            <p>{{ card.description }}</p>
+            <div class="service-tags">
+              <span v-for="(tag, ti) in card.tags" :key="ti">{{ tag }}</span>
+            </div>
+            <span class="service-arrow">→</span>
+          </RouterLink>
         </div>
       </div>
     </section>
@@ -54,7 +69,9 @@
                 </div>
               </div>
             </div>
-            <YButton preset="primary" tag="a" href="#" class="ai-cta"> 获取专属方案 → </YButton>
+            <RouterLink to="/solutions?tab=ai" class="btn btn-primary btn-lg ai-cta">
+              获取专属方案 →
+            </RouterLink>
           </div>
           <div class="ai-sol-right">
             <div class="ai-sol-visual">
@@ -92,13 +109,7 @@
         <div class="why-grid">
           <div v-for="(item, index) in whyItems" :key="index" class="why-card">
             <div class="why-icon" :class="`why-icon-${index + 1}`">
-              <svg
-                width="28"
-                height="28"
-                fill="none"
-                viewBox="0 0 28 28"
-                v-html="item.icon"
-              ></svg>
+              <svg width="28" height="28" fill="none" viewBox="0 0 28 28" v-html="item.icon"></svg>
             </div>
             <h3>{{ item.title }}</h3>
             <p>{{ item.desc }}</p>
@@ -113,10 +124,10 @@
         <div class="section-header">
           <div class="section-badge">最新动态</div>
           <h2 class="section-title">新闻资讯</h2>
-          <RouterLink to="/about" class="section-more">查看全部 →</RouterLink>
+          <RouterLink to="/about?tab=news" class="section-more">查看全部 →</RouterLink>
         </div>
         <div class="news-grid">
-          <div class="news-card featured-news">
+          <RouterLink to="/about?tab=news" class="news-card featured-news">
             <div class="news-img-placeholder news-img-1"></div>
             <div class="news-content">
               <span class="news-tag">行业动态</span>
@@ -126,9 +137,14 @@
               </p>
               <div class="news-meta"><span>2026-04-15</span></div>
             </div>
-          </div>
+          </RouterLink>
           <div class="news-list">
-            <div v-for="(news, index) in newsList" :key="index" class="news-item">
+            <RouterLink
+              v-for="(news, index) in newsList"
+              :key="index"
+              to="/about?tab=news"
+              class="news-item"
+            >
               <div class="news-item-date">
                 <span class="day">{{ news.day }}</span>
                 <span class="month">{{ news.month }}</span>
@@ -137,7 +153,7 @@
                 <span class="news-tag-sm">{{ news.tag }}</span>
                 <h4>{{ news.title }}</h4>
               </div>
-            </div>
+            </RouterLink>
           </div>
         </div>
       </div>
@@ -150,10 +166,12 @@
           <h2>开启您的全球物流之旅</h2>
           <p>专业团队为您定制最优出海物流方案，欢迎联系获取报价</p>
           <div class="cta-actions">
-            <YButton preset="white" tag="a" href="#contact" class="cta-btn"> 免费咨询 </YButton>
-            <YButton preset="outline" tag="a" href="tel:400XXXXXXX" class="cta-btn-outline">
+            <RouterLink to="/about?tab=contact" class="btn btn-white btn-lg cta-btn">
+              免费咨询
+            </RouterLink>
+            <a href="tel:400XXXXXXX" class="btn btn-outline-white btn-lg cta-btn-outline">
               📞 400-XXX-XXXX
-            </YButton>
+            </a>
           </div>
         </div>
       </div>
@@ -165,16 +183,15 @@
 import { RouterLink } from 'vue-router'
 import HeroSection from '@/components/HeroSection.vue'
 import TrackBar from '@/components/TrackBar.vue'
-import ServiceCard, { type ServiceCardData } from '@/components/ServiceCard.vue'
 import StatsSection from '@/components/StatsSection.vue'
-import YButton from '@/components/YButton.vue'
 
-const serviceCards: ServiceCardData[] = [
+const serviceCards = [
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M4 8h24v16H4V8z" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 12h24M10 12v12M22 12v12" stroke="currentColor" stroke-width="2"/></svg>',
     title: '跨境直邮',
     description: '门到门全程服务，中国出口至全球主要国家，含清关、配送一体',
     tags: ['DDP关税包', '全程追踪', '安全可靠'],
+    route: '/services?tab=enterprise',
   },
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="12" stroke="currentColor" stroke-width="2"/><path d="M8 16h16M16 8c-3 4-3 12 0 16M16 8c3 4 3 12 0 16" stroke="currentColor" stroke-width="2"/></svg>',
@@ -182,30 +199,35 @@ const serviceCards: ServiceCardData[] = [
     description: '与DHL、UPS、FedEx深度合作，提供优惠渠道价格，72小时送达主要市场',
     tags: ['时效保障', '优惠价格', '全球网络'],
     featured: true,
+    route: '/services?tab=enterprise',
   },
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><rect x="2" y="8" width="28" height="18" rx="2" stroke="currentColor" stroke-width="2"/><path d="M6 8V6a2 2 0 012-2h16a2 2 0 012 2v2" stroke="currentColor" stroke-width="2"/><path d="M10 14h12M10 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     title: '仓配一体',
     description: '海外仓+末公里配送，降低头程成本，提升本地配送时效，支持FBA备货',
     tags: ['海外仓', 'FBA备货', '退货处理'],
+    route: '/services?tab=enterprise',
   },
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M4 20L16 6l12 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M10 26V14h12v12" stroke="currentColor" stroke-width="2"/></svg>',
     title: '前置云仓',
     description: '在目标市场就近备货，大幅缩短交货周期，提升客户满意度',
     tags: ['快速响应', '库存管理', '智能补货'],
+    route: '/services?tab=enterprise',
   },
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M4 24L28 24M6 24V14l6-6h8l8 6v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="12" y="18" width="8" height="6" stroke="currentColor" stroke-width="2"/></svg>',
     title: '港到港干线',
     description: '上海/广州至日本、美国、欧洲主要港口，整柜/拼柜均可，安全高效',
     tags: ['整柜', '拼柜LCL', '大件专运'],
+    route: '/services?tab=enterprise',
   },
   {
     icon: '<svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path d="M16 4l10 6v12L16 28 6 22V10L16 4z" stroke="currentColor" stroke-width="2"/><path d="M16 4v24M6 10l10 6 10-6" stroke="currentColor" stroke-width="2"/></svg>',
     title: '全域一站式',
     description: '整合报关、运输、仓储、配送、退换货全流程，一个账号管理全球订单',
     tags: ['一站式', '全链条', '报表分析'],
+    route: '/services?tab=enterprise',
   },
 ]
 
@@ -242,7 +264,7 @@ const newsList = [
 
 <style scoped>
 .home-page {
-  color: var(--text-primary, #ffffff);
+  color: #0F172A;
 }
 
 .section {
@@ -250,217 +272,326 @@ const newsList = [
 }
 
 .container {
-  max-width: 1280px;
+  max-width: 1240px;
   margin: 0 auto;
   padding: 0 24px;
 }
 
 .section-header {
   text-align: center;
-  margin-bottom: 48px;
+  margin-bottom: 56px;
+  position: relative;
 }
 
 .section-badge {
   display: inline-block;
-  background: rgba(255, 107, 0, 0.1);
-  color: var(--primary, #ff6b00);
-  padding: 4px 14px;
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 500;
-  margin-bottom: 12px;
+  background: linear-gradient(135deg, #1D4ED8, #0EA5E9);
+  color: white;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 16px;
+  border-radius: 99px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 14px;
 }
 
 .section-title {
-  font-size: 32px;
-  font-weight: 700;
-  margin: 0 0 12px;
-  color: var(--text-primary, #fff);
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.25;
+  color: #0F172A;
+  margin-bottom: 14px;
 }
 
 .section-desc {
-  color: var(--text-secondary, #a0a0a0);
-  font-size: 16px;
+  font-size: 1.05rem;
+  color: #475569;
   max-width: 640px;
   margin: 0 auto;
-  line-height: 1.6;
-}
-
-.section-more {
-  color: var(--primary, #ff6b00);
-  text-decoration: none;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.services-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
-
-/* AI Solution */
-.ai-solution-section {
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
-}
-
-.ai-solution-wrap {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 48px;
-  align-items: center;
-}
-
-.ai-sol-desc {
-  color: rgba(255, 255, 255, 0.75);
-  margin: 1.5rem 0 2rem;
   line-height: 1.8;
 }
 
-.ai-features {
-  display: flex;
-  flex-direction: column;
+.section-more {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #1D4ED8;
+  text-decoration: none;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.section-more:hover { color: #0EA5E9; }
+
+/* Services */
+.services-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 20px;
 }
+.service-card {
+  background: white;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 28px 24px 24px;
+  transition: all 0.25s;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+.service-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #1D4ED8, #0EA5E9);
+  transform: scaleX(0);
+  transition: transform 0.25s;
+  transform-origin: left;
+}
+.service-card:hover {
+  border-color: #3B82F6;
+  box-shadow: 0 10px 40px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.08);
+  transform: translateY(-4px);
+}
+.service-card:hover::before { transform: scaleX(1); }
+.service-card.featured {
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  border-color: #BFDBFE;
+}
+.service-badge-tag {
+  position: absolute;
+  top: 16px; right: 16px;
+  background: #1D4ED8;
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 99px;
+}
+.service-icon {
+  width: 56px; height: 56px;
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1D4ED8;
+  margin-bottom: 16px;
+}
+.service-card.featured .service-icon {
+  background: linear-gradient(135deg, #1D4ED8, #0EA5E9);
+  color: white;
+}
+.service-card h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 10px;
+  color: #0F172A;
+}
+.service-card p {
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.7;
+  margin-bottom: 14px;
+}
+.service-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.service-tags span {
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 0.75rem;
+  padding: 3px 9px;
+  border-radius: 99px;
+  border: 1px solid #E2E8F0;
+}
+.service-arrow {
+  color: #1D4ED8;
+  font-size: 1rem;
+  font-weight: 700;
+  display: block;
+  transition: transform 0.25s;
+}
+.service-card:hover .service-arrow { transform: translateX(4px); }
 
+/* AI Solution */
+.ai-solution-section {
+  background: linear-gradient(135deg, #0F172A 0%, #1E3A5F 60%, #0C1A3A 100%);
+  position: relative;
+  overflow: hidden;
+}
+.ai-solution-section::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 20% 50%, rgba(29,78,216,.2) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(14,165,233,.15) 0%, transparent 50%);
+  pointer-events: none;
+}
+.ai-solution-wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 80px;
+  align-items: center;
+  position: relative;
+  z-index: 1;
+}
+.ai-sol-desc {
+  color: rgba(255,255,255,.75);
+  margin: 1.5rem 0 2rem;
+  line-height: 1.8;
+}
+.ai-features { display: flex; flex-direction: column; gap: 20px; }
 .ai-feature {
   display: flex;
   gap: 14px;
   align-items: flex-start;
 }
-
 .ai-feat-icon {
-  font-size: 24px;
+  font-size: 1.5rem;
   flex-shrink: 0;
+  margin-top: 2px;
 }
-
 .ai-feature strong {
-  color: #fff;
-  font-size: 15px;
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+  color: white;
+  margin-bottom: 4px;
 }
-
-.ai-feature p {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 13px;
-  margin: 4px 0 0;
-  line-height: 1.5;
-}
-
+.ai-feature p { font-size: 0.88rem; color: rgba(255,255,255,.6); margin: 0; }
 .ai-cta {
   margin-top: 2rem;
   display: inline-flex;
+  text-decoration: none;
 }
-
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 22px;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: all 0.25s;
+  cursor: pointer;
+  letter-spacing: 0.02em;
+  border: 2px solid transparent;
+  white-space: nowrap;
+}
+.btn-lg { padding: 14px 32px; font-size: 1rem; border-radius: 10px; }
+.btn-primary {
+  background: linear-gradient(135deg, #1D4ED8, #3B82F6);
+  color: white;
+  box-shadow: 0 8px 32px rgba(29,78,216,.25);
+}
+.btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 40px rgba(29,78,216,.35);
+  background: linear-gradient(135deg, #1E3A8A, #1D4ED8);
+}
 .ai-sol-visual {
   display: flex;
   align-items: center;
   justify-content: center;
 }
-
 .route-map {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: var(--radius-md, 8px);
-  padding: 32px;
-  text-align: center;
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 20px;
+  padding: 36px 32px;
+  backdrop-filter: blur(8px);
+  width: 100%;
 }
-
-.route-node {
-  font-size: 18px;
-  color: #fff;
-  margin-bottom: 16px;
+.route-node.cn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: white;
+  margin-bottom: 20px;
 }
-
+.route-node.cn span { font-size: 1.6rem; }
 .route-line {
   display: flex;
-  justify-content: center;
+  align-items: center;
   gap: 16px;
-  margin-bottom: 16px;
-  font-size: 24px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  background: rgba(255,255,255,.05);
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.1);
 }
-
+.route-plane, .route-ship { font-size: 1.4rem; }
 .route-hubs {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
 }
-
 .route-hub {
-  background: rgba(255, 255, 255, 0.1);
-  padding: 6px 12px;
-  border-radius: var(--radius-sm, 4px);
-  color: #fff;
-  font-size: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  background: rgba(255,255,255,.06);
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.1);
+  font-size: 0.8rem;
+  color: rgba(255,255,255,.8);
+  font-weight: 500;
+  transition: all 0.25s;
 }
+.route-hub span { font-size: 1.4rem; }
+.route-hub:hover { background: rgba(255,255,255,.12); border-color: #0EA5E9; }
 
 /* Why Choose Us */
-.why-section {
-  background-color: var(--bg-dark, #0a0a0a);
-}
-
+.why-section { background: #F8FAFC; }
 .why-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  gap: 20px;
 }
-
 .why-card {
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
-  border-radius: var(--radius-md, 8px);
-  padding: 28px;
-  transition: all 0.3s ease;
+  background: white;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 32px 24px;
+  text-align: center;
+  transition: all 0.25s;
 }
-
 .why-card:hover {
   transform: translateY(-4px);
-  border-color: var(--primary, #ff6b00);
+  box-shadow: 0 10px 40px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.08);
 }
-
 .why-icon {
-  width: 48px;
-  height: 48px;
+  width: 60px; height: 60px;
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 16px;
-  color: #fff;
+  margin: 0 auto 18px;
 }
-
-.why-icon-1 {
-  background: #1d4ed8;
-}
-.why-icon-2 {
-  background: #0ea5e9;
-}
-.why-icon-3 {
-  background: #f59e0b;
-}
-.why-icon-4 {
-  background: #10b981;
-}
-
-.why-card h3 {
-  color: var(--text-primary, #fff);
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 8px;
-}
-
-.why-card p {
-  color: var(--text-secondary, #a0a0a0);
-  font-size: 14px;
-  line-height: 1.6;
-  margin: 0;
-}
+.why-icon-1 { background: #EFF6FF; color: #1D4ED8; }
+.why-icon-2 { background: #F0FDF4; color: #10B981; }
+.why-icon-3 { background: #FFF7ED; color: #F59E0B; }
+.why-icon-4 { background: #FDF2F8; color: #A855F7; }
+.why-card h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: 10px; }
+.why-card p { font-size: 0.875rem; color: #475569; line-height: 1.75; }
 
 /* News */
-.news-section {
-  background-color: var(--bg-dark, #0a0a0a);
-}
-
+.news-section { background: white; }
 .news-section .section-header {
   display: flex;
   align-items: center;
@@ -469,236 +600,166 @@ const newsList = [
   flex-wrap: wrap;
   gap: 12px;
 }
-
-.news-section .section-header > div:first-child {
-  flex: 1;
-}
-
 .news-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 24px;
 }
-
-.news-card {
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
-  border-radius: var(--radius-md, 8px);
+.featured-news {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
   overflow: hidden;
-  transition: all 0.3s ease;
+  transition: all 0.25s;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  display: block;
 }
-
-.news-card:hover {
-  border-color: var(--primary, #ff6b00);
-}
-
+.featured-news:hover { box-shadow: 0 10px 40px rgba(0,0,0,.12), 0 4px 12px rgba(0,0,0,.08); transform: translateY(-3px); }
 .news-img-placeholder {
   height: 200px;
-  background: linear-gradient(135deg, #1e3a5f, #0f172a);
+  background: linear-gradient(135deg, #1E3A5F, #0EA5E9);
 }
-
-.news-content {
-  padding: 20px;
-}
-
+.news-content { padding: 20px; }
 .news-tag {
   display: inline-block;
-  background: rgba(255, 107, 0, 0.1);
-  color: var(--primary, #ff6b00);
-  padding: 2px 10px;
-  border-radius: 4px;
-  font-size: 12px;
-  margin-bottom: 8px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+  letter-spacing: 0.05em;
 }
-
 .news-content h3 {
-  color: var(--text-primary, #fff);
-  font-size: 17px;
-  font-weight: 600;
-  margin: 0 0 8px;
-  line-height: 1.4;
-}
-
-.news-content p {
-  color: var(--text-secondary, #a0a0a0);
-  font-size: 14px;
+  font-size: 1rem;
+  font-weight: 700;
   line-height: 1.5;
-  margin: 0 0 12px;
+  margin-bottom: 8px;
+  color: #0F172A;
 }
-
-.news-meta {
-  color: var(--text-secondary, #a0a0a0);
-  font-size: 12px;
+.news-content p {
+  font-size: 0.875rem;
+  color: #475569;
+  line-height: 1.7;
+  margin-bottom: 10px;
 }
-
-.news-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
+.news-meta { font-size: 0.78rem; color: #94A3B8; }
+.news-list { display: flex; flex-direction: column; gap: 12px; }
 .news-item {
   display: flex;
   gap: 16px;
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
-  border-radius: var(--radius-md, 8px);
+  align-items: flex-start;
   padding: 16px;
-  transition: all 0.3s ease;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.25s;
+  text-decoration: none;
+  color: inherit;
 }
-
-.news-item:hover {
-  border-color: var(--primary, #ff6b00);
-}
-
+.news-item:hover { background: white; box-shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06); }
 .news-item-date {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  min-width: 56px;
-  border-right: 1px solid var(--border-color, #333);
-  padding-right: 16px;
+  flex-shrink: 0;
+  background: #1D4ED8;
+  color: white;
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-width: 52px;
 }
-
-.news-item-date .day {
-  font-size: 24px;
-  font-weight: 700;
-  color: var(--primary, #ff6b00);
-}
-
-.news-item-date .month {
-  font-size: 12px;
-  color: var(--text-secondary, #a0a0a0);
-}
-
+.news-item-date .day { font-size: 1.3rem; font-weight: 800; line-height: 1; }
+.news-item-date .month { font-size: 0.68rem; margin-top: 2px; opacity: .85; }
+.news-item-info { flex: 1; }
 .news-tag-sm {
-  font-size: 12px;
-  color: var(--primary, #ff6b00);
-  margin-bottom: 4px;
   display: inline-block;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 99px;
+  margin-bottom: 6px;
 }
-
 .news-item-info h4 {
-  color: var(--text-primary, #fff);
-  font-size: 15px;
-  font-weight: 500;
-  margin: 0;
-  line-height: 1.4;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #0F172A;
 }
 
 /* CTA */
 .cta-section {
-  background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
+  background: linear-gradient(135deg, #1E3A8A, #1D4ED8, #0EA5E9);
   padding: 80px 0;
   text-align: center;
 }
-
 .cta-inner h2 {
   color: #fff;
   font-size: 32px;
   font-weight: 700;
   margin: 0 0 12px;
 }
-
 .cta-inner p {
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(255,255,255,.85);
   font-size: 16px;
   margin: 0 0 32px;
 }
-
 .cta-actions {
   display: flex;
   gap: 16px;
   justify-content: center;
 }
+.btn-white {
+  background: white;
+  color: #1D4ED8;
+  border-color: white;
+}
+.btn-white:hover {
+  background: #F1F5F9;
+  transform: translateY(-2px);
+}
+.btn-outline-white {
+  background: transparent;
+  color: white;
+  border-color: rgba(255,255,255,.6);
+}
+.btn-outline-white:hover {
+  background: rgba(255,255,255,.1);
+  border-color: white;
+}
 
 @media (max-width: 1100px) {
-  .services-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .why-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .news-grid {
-    grid-template-columns: 1fr;
-  }
+  .services-grid { grid-template-columns: repeat(2, 1fr); }
+  .why-grid { grid-template-columns: repeat(2, 1fr); }
+  .news-grid { grid-template-columns: 1fr; }
+  .ai-solution-wrap { gap: 40px; }
 }
-
 @media (max-width: 900px) {
-  .ai-solution-wrap {
-    grid-template-columns: 1fr;
-  }
+  .ai-solution-wrap { grid-template-columns: 1fr; }
+  .section-more { position: static; transform: none; }
 }
-
 @media (max-width: 480px) {
-  .section {
-    padding: 48px 0;
-  }
-
-  .container {
-    padding: 0 16px;
-  }
-
-  .section-title {
-    font-size: 24px;
-  }
-
-  .section-desc {
-    font-size: 14px;
-  }
-
-  .services-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .why-grid {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .news-grid {
-    gap: 16px;
-  }
-
-  .news-item {
-    padding: 12px;
-  }
-
-  .news-item-date {
-    min-width: 48px;
-    padding-right: 12px;
-  }
-
-  .news-item-date .day {
-    font-size: 20px;
-  }
-
-  .news-item-info h4 {
-    font-size: 14px;
-  }
-
-  .cta-inner h2 {
-    font-size: 24px;
-  }
-
-  .cta-inner p {
-    font-size: 14px;
-  }
-
-  .cta-actions {
-    flex-direction: column;
-  }
-
-  .ai-sol-desc {
-    font-size: 14px;
-  }
-
-  .route-map {
-    padding: 20px;
-  }
+  .section { padding: 48px 0; }
+  .container { padding: 0 16px; }
+  .section-title { font-size: 24px; }
+  .section-desc { font-size: 14px; }
+  .services-grid { grid-template-columns: 1fr; gap: 16px; }
+  .why-grid { grid-template-columns: 1fr; gap: 16px; }
+  .news-grid { gap: 16px; }
+  .news-item { padding: 12px; }
+  .news-item-date { min-width: 48px; padding: 8px; }
+  .news-item-date .day { font-size: 20px; }
+  .news-item-info h4 { font-size: 14px; }
+  .cta-inner h2 { font-size: 24px; }
+  .cta-inner p { font-size: 14px; }
+  .cta-actions { flex-direction: column; align-items: center; }
+  .ai-sol-desc { font-size: 14px; }
+  .route-map { padding: 20px; }
 }
 </style>

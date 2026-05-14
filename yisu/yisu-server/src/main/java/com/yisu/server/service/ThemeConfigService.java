@@ -1,6 +1,8 @@
 package com.yisu.server.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yisu.server.entity.SiteConfig;
 import com.yisu.server.mapper.SiteConfigMapper;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,14 +43,21 @@ public class ThemeConfigService {
         }
         result.put("cssVars", cssVarMap);
 
-        // buttons
+        // buttons — parse JSON string values into objects
         List<SiteConfig> buttons = configMapper.selectList(
                 new QueryWrapper<SiteConfig>()
                         .eq("config_type", "button_preset")
         );
-        Map<String, String> buttonMap = new HashMap<>();
+        ObjectMapper objectMapper = new ObjectMapper();
+        Map<String, Object> buttonMap = new HashMap<>();
         for (SiteConfig config : buttons) {
-            buttonMap.put(config.getConfigKey(), config.getConfigValue());
+            String raw = config.getConfigValue();
+            try {
+                Map<String, Object> parsed = objectMapper.readValue(raw, new TypeReference<Map<String, Object>>() {});
+                buttonMap.put(config.getConfigKey(), parsed);
+            } catch (Exception e) {
+                buttonMap.put(config.getConfigKey(), raw);
+            }
         }
         result.put("buttons", buttonMap);
 

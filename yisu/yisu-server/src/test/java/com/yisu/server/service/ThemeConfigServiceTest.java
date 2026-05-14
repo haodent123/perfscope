@@ -81,10 +81,14 @@ class ThemeConfigServiceTest {
         assertEquals("#0EA5E9", cssVars.get("--accent"));
 
         @SuppressWarnings("unchecked")
-        Map<String, String> buttons = (Map<String, String>) theme.get("buttons");
+        Map<String, Object> buttons = (Map<String, Object>) theme.get("buttons");
         assertNotNull(buttons);
-        assertEquals("{\"bg\":\"blue\"}", buttons.get("primary"));
-        assertEquals("{\"bg\":\"transparent\"}", buttons.get("outline"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> primaryBtn = (Map<String, Object>) buttons.get("primary");
+        assertEquals("blue", primaryBtn.get("bg"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> outlineBtn = (Map<String, Object>) buttons.get("outline");
+        assertEquals("transparent", outlineBtn.get("bg"));
     }
 
     @Test
@@ -97,7 +101,7 @@ class ThemeConfigServiceTest {
         Map<String, String> cssVars = (Map<String, String>) theme.get("cssVars");
         assertTrue(cssVars.isEmpty());
         @SuppressWarnings("unchecked")
-        Map<String, String> buttons = (Map<String, String>) theme.get("buttons");
+        Map<String, Object> buttons = (Map<String, Object>) theme.get("buttons");
         assertTrue(buttons.isEmpty());
     }
 }

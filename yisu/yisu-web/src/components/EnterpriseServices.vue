@@ -26,7 +26,7 @@
               v-if="item.primaryLabel"
               :href="item.primaryLink"
               :to="item.primaryLink || '#contact'"
-              target="item.primaryLink?.startsWith('http') ? '_blank' : undefined"
+              :target="item.primaryLink?.startsWith('http') ? '_blank' : undefined"
               class="btn-primary-link"
             >
               <YButton preset="primary" tag="span">{{ item.primaryLabel }}</YButton>
@@ -36,7 +36,7 @@
               v-if="item.secondaryLabel"
               :href="item.secondaryLink"
               :to="item.secondaryLink || '#contact'"
-              target="item.secondaryLink?.startsWith('http') ? '_blank' : undefined"
+              :target="item.secondaryLink?.startsWith('http') ? '_blank' : undefined"
               class="btn-ghost-link"
             >
               <YButton preset="ghost" tag="span">{{ item.secondaryLabel }}</YButton>
@@ -108,7 +108,7 @@ const services = [
     primaryLabel: '询价下单',
     primaryLink: '/about?tab=contact',
     secondaryLabel: '船期查询',
-    secondaryLink: '#',
+    secondaryLink: '/about?tab=contact',
   },
   {
     accent: '#D97706',
