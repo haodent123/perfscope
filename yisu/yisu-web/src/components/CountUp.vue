@@ -19,6 +19,13 @@ const hasAnimated = ref(false)
 let rafId: number | null = null
 
 const displayValue = computed(() => {
+  // Show target value immediately if animation hasn't started yet
+  if (!hasAnimated.value) {
+    if (Number.isInteger(props.target)) {
+      return String(props.target)
+    }
+    return props.target.toFixed(1)
+  }
   if (Number.isInteger(props.target)) {
     return Math.floor(current.value).toString()
   }
@@ -55,6 +62,14 @@ let observer: IntersectionObserver | null = null
 
 onMounted(() => {
   if (!el.value) return
+  // Fallback: if element is already in viewport, animate immediately
+  const rect = el.value.getBoundingClientRect()
+  const inViewport = rect.top < window.innerHeight && rect.bottom > 0
+  if (inViewport && !hasAnimated.value) {
+    hasAnimated.value = true
+    animate()
+    return
+  }
   observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -64,7 +79,7 @@ onMounted(() => {
         }
       })
     },
-    { threshold: 0.3 }
+    { threshold: 0.1 }
   )
   observer.observe(el.value)
 })

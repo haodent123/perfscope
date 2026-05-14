@@ -29,7 +29,7 @@ const stats = [
 <style scoped>
 .stats-section {
   padding: 80px 0;
-  background-color: var(--bg-dark, #0a0a0a);
+  background-color: var(--bg-dark, #0F172A);
 }
 
 .container {
@@ -52,14 +52,14 @@ const stats = [
 .stats-num {
   font-size: 36px;
   font-weight: 700;
-  color: var(--primary, #ff6b00);
+  color: var(--primary, #1D4ED8);
   line-height: 1.2;
   margin-bottom: 8px;
 }
 
 .stats-label {
   font-size: 14px;
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #94A3B8);
 }
 
 @media (max-width: 900px) {

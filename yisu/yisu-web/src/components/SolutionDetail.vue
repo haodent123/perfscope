@@ -124,7 +124,7 @@ defineProps<{
 .section-badge {
   display: inline-block;
   background: rgba(255, 107, 0, 0.1);
-  color: var(--primary, #ff6b00);
+  color: var(--primary, #1D4ED8);
   padding: 4px 14px;
   border-radius: 20px;
   font-size: 13px;
@@ -135,13 +135,13 @@ defineProps<{
 .section-title {
   font-size: 28px;
   font-weight: 700;
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   margin: 0 0 12px;
   line-height: 1.3;
 }
 
 .section-desc {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 16px;
   max-width: 640px;
   margin: 0 auto;
@@ -154,7 +154,7 @@ defineProps<{
 }
 
 .pain-points h3 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 20px;
   font-weight: 600;
   margin: 0 0 20px;
@@ -167,8 +167,8 @@ defineProps<{
 }
 
 .pain-card {
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
+  background-color: var(--bg-card, #FFFFFF);
+  border: 1px solid var(--border-color, #E2E8F0);
   border-radius: var(--radius-md, 8px);
   padding: 24px;
   transition: all 0.3s ease;
@@ -185,14 +185,14 @@ defineProps<{
 }
 
 .pain-card h4 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 15px;
   font-weight: 600;
   margin: 0 0 8px;
 }
 
 .pain-card p {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 13px;
   line-height: 1.5;
   margin: 0;
@@ -204,7 +204,7 @@ defineProps<{
 }
 
 .solution-flow h3 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 20px;
   font-weight: 600;
   margin: 0 0 20px;
@@ -221,8 +221,8 @@ defineProps<{
 .flow-step {
   flex: 1;
   min-width: 140px;
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
+  background-color: var(--bg-card, #FFFFFF);
+  border: 1px solid var(--border-color, #E2E8F0);
   border-radius: var(--radius-md, 8px);
   padding: 20px;
   text-align: center;
@@ -231,19 +231,19 @@ defineProps<{
 .flow-num {
   font-size: 24px;
   font-weight: 800;
-  color: var(--primary, #ff6b00);
+  color: var(--primary, #1D4ED8);
   margin-bottom: 8px;
 }
 
 .flow-step h4 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 15px;
   font-weight: 600;
   margin: 0 0 6px;
 }
 
 .flow-step p {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 13px;
   line-height: 1.5;
   margin: 0;
@@ -253,7 +253,7 @@ defineProps<{
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary, #ff6b00);
+  color: var(--primary, #1D4ED8);
   font-size: 20px;
   font-weight: 700;
   flex-shrink: 0;
@@ -268,8 +268,8 @@ defineProps<{
 }
 
 .trade-card {
-  background-color: var(--bg-card, #1a1a1a);
-  border: 1px solid var(--border-color, #333);
+  background-color: var(--bg-card, #FFFFFF);
+  border: 1px solid var(--border-color, #E2E8F0);
   border-radius: var(--radius-md, 8px);
   padding: 24px;
   text-align: center;
@@ -287,14 +287,14 @@ defineProps<{
 }
 
 .trade-card h4 {
-  color: var(--text-primary, #fff);
+  color: var(--text-primary, #0F172A);
   font-size: 16px;
   font-weight: 600;
   margin: 0 0 8px;
 }
 
 .trade-card p {
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary, #475569);
   font-size: 13px;
   line-height: 1.5;
   margin: 0;

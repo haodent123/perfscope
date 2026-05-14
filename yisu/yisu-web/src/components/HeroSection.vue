@@ -106,7 +106,7 @@ const slides: HeroSlide[] = [
     title: '连接全球<br><span class="gradient-text">AI新势力出海</span><br>智慧物流解决方案',
     description:
       '专为AI机器人、智能硬件、科技产品出海定制跨境物流方案<br>覆盖40+国家，提供危险品申报、大件专运、海外仓储全链条服务',
-    backgroundGradient: 'linear-gradient(135deg, #0F172A 0%, #1E3A5F 50%, #0EA5E9 100%)',
+    backgroundGradient: 'linear-gradient(135deg, #0C2D6E 0%, #1a3a6b 40%, #2563EB 100%)',
     primaryLabel: '了解AI出海方案',
     primaryRoute: '/solutions?tab=ai',
     secondaryLabel: '运单追踪',

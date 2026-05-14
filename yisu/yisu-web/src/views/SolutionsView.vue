@@ -51,8 +51,8 @@ watch(
 
 <style scoped>
 .solutions-page {
-  color: var(--text-primary, #ffffff);
-  background-color: var(--bg-dark, #0a0a0a);
+  color: var(--text-primary, #0F172A);
+  background-color: var(--bg-primary, #FFFFFF);
   min-height: 100vh;
 }
 </style>
