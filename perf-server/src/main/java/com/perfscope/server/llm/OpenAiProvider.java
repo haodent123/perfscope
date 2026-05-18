@@ -79,6 +79,14 @@ public class OpenAiProvider implements LlmProvider {
     }
 
     private double estimateCost(int tokens) {
-        return tokens * 0.375 / 1_000_000;
+        // Cost per 1M tokens based on model
+        double ratePerMillion = switch (model) {
+            case "gpt-4o" -> 2.50;
+            case "gpt-4o-mini" -> 0.15;
+            case "gpt-4-turbo" -> 10.0;
+            case "gpt-3.5-turbo" -> 0.50;
+            default -> 0.15; // default to mini rate
+        };
+        return tokens * ratePerMillion / 1_000_000;
     }
 }

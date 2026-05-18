@@ -3,6 +3,9 @@ package com.perfscope.server.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import java.time.LocalDateTime;
 
@@ -12,16 +15,29 @@ public class AlertRule {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    @NotBlank(message = "projectId is required")
     private String projectId;
+
+    @NotBlank(message = "name is required")
     private String name;
+
     private String description;
+
+    @NotBlank(message = "ruleType is required")
     private String ruleType;
+
+    @NotBlank(message = "ruleConfig is required")
     private String ruleConfig;
+
     private String severity;
     private String channels;
 
+    @Positive(message = "throttleMinutes must be positive")
     private Integer throttleMinutes;
+
     private Integer silenceEnabled;
+
+    @Positive(message = "silenceMaxHours must be positive")
     private Integer silenceMaxHours;
 
     private String scheduleType;

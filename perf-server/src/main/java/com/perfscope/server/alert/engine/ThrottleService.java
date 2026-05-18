@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.Iterator;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -115,16 +116,20 @@ public class ThrottleService {
         int removedThrottle = 0;
         int removedSilence = 0;
 
-        for (Map.Entry<String, Long> e : throttleMap.entrySet()) {
+        Iterator<Map.Entry<String, Long>> it = throttleMap.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, Long> e = it.next();
             if (e.getValue() <= now) {
-                throttleMap.remove(e.getKey());
+                it.remove();
                 removedThrottle++;
             }
         }
 
-        for (Map.Entry<String, Long> e : silenceMap.entrySet()) {
+        Iterator<Map.Entry<String, Long>> sit = silenceMap.entrySet().iterator();
+        while (sit.hasNext()) {
+            Map.Entry<String, Long> e = sit.next();
             if (e.getValue() <= now) {
-                silenceMap.remove(e.getKey());
+                sit.remove();
                 removedSilence++;
             }
         }

@@ -43,3 +43,4 @@ spill/
 
 # Claude Code local settings
 .claude/
+.omc/

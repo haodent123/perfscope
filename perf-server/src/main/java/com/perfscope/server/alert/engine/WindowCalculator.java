@@ -139,9 +139,11 @@ public class WindowCalculator {
         }
 
         int removedConsecutive = 0;
-        for (Map.Entry<String, ConsecutiveEntry> e : consecutiveStore.entrySet()) {
+        Iterator<Map.Entry<String, ConsecutiveEntry>> cit = consecutiveStore.entrySet().iterator();
+        while (cit.hasNext()) {
+            Map.Entry<String, ConsecutiveEntry> e = cit.next();
             if (now - e.getValue().lastResetTime > 3600_000) {
-                consecutiveStore.remove(e.getKey());
+                cit.remove();
                 removedConsecutive++;
             }
         }

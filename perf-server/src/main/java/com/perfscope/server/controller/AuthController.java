@@ -36,11 +36,22 @@ public class AuthController {
         String username = body.get("username");
         String password = body.get("password");
 
+        // Brute-force protection
+        String failKey = "perfscope:auth:fail:" + username;
+        String failCountStr = redisService.get(failKey) != null ? redisService.get(failKey).toString() : "0";
+        int failCount = Integer.parseInt(failCountStr);
+        if (failCount >= 5) {
+            return ApiResponse.error(429, "Account locked due to too many failed attempts. Try again later.");
+        }
+
         SysUser user = sysUserMapper.selectOne(
                 new QueryWrapper<SysUser>().eq("username", username));
         if (user == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+            redisService.set(failKey, String.valueOf(failCount + 1), 900); // 15 min lockout window
             return ApiResponse.error(401, "Invalid username or password");
         }
+
+        redisService.delete(failKey);
         if (user.getEnabled() != null && user.getEnabled() == 0) {
             return ApiResponse.error(403, "Account disabled");
         }
@@ -88,7 +99,9 @@ public class AuthController {
                 long ttl = Math.max(0, (exp - now) / 1000);
                 if (ttl > 0) {
                     redisService.sAdd("perfscope:jwt:blacklist", token);
-                    redisService.expire("perfscope:jwt:blacklist", ttl);
+                    long currentTtl = redisService.getTTL("perfscope:jwt:blacklist");
+                    long newTtl = Math.max(currentTtl, ttl);
+                    redisService.expire("perfscope:jwt:blacklist", newTtl);
                 }
             } catch (Exception ignored) {
             }

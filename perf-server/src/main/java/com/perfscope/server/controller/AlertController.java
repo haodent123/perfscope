@@ -1,11 +1,13 @@
 package com.perfscope.server.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.perfscope.server.entity.AlertEvent;
 import com.perfscope.server.entity.AlertRule;
 import com.perfscope.server.mapper.AlertEventMapper;
 import com.perfscope.server.model.ApiResponse;
 import com.perfscope.server.service.AlertRuleService;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,12 +27,12 @@ public class AlertController {
     // --- Alert Rules ---
 
     @PostMapping("/rules")
-    public ApiResponse<AlertRule> createRule(@RequestBody AlertRule rule) {
+    public ApiResponse<AlertRule> createRule(@Valid @RequestBody AlertRule rule) {
         return ApiResponse.success(alertRuleService.create(rule));
     }
 
     @PutMapping("/rules/{id}")
-    public ApiResponse<AlertRule> updateRule(@PathVariable Long id, @RequestBody AlertRule rule) {
+    public ApiResponse<AlertRule> updateRule(@PathVariable Long id, @Valid @RequestBody AlertRule rule) {
         return ApiResponse.success(alertRuleService.update(id, rule));
     }
 
@@ -78,8 +80,10 @@ public class AlertController {
         if (status != null && !status.isBlank()) {
             wrapper.eq("status", status);
         }
-        wrapper.orderByDesc("created_at").last("LIMIT " + limit);
-        return ApiResponse.success(alertEventMapper.selectList(wrapper));
+        wrapper.orderByDesc("created_at");
+        Page<AlertEvent> page = new Page<>(1, Math.min(limit, 1000));
+        alertEventMapper.selectPage(page, wrapper);
+        return ApiResponse.success(page.getRecords());
     }
 
     @GetMapping("/events/{id}")

@@ -1,6 +1,7 @@
 package com.perfscope.server.config;
 
 import com.perfscope.server.security.JwtAuthenticationFilter;
+import com.perfscope.server.security.OriginCheckFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -26,6 +27,9 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        // CSRF is disabled because PerfScope is a stateless JWT API.
+        // All state-changing endpoints require an explicit Authorization: Bearer <token> header,
+        // which browsers do not send automatically, making traditional CSRF infeasible.
         http
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -39,7 +43,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/analysis/**").hasAnyRole("ADMIN", "DEVELOPER")
                 .anyRequest().authenticated()
             )
-            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(new OriginCheckFilter(), JwtAuthenticationFilter.class);
         return http.build();
     }
 

@@ -21,9 +21,13 @@ public class SelfProtectionMonitor {
     private final ScheduledExecutorService scheduler;
     private volatile double lastCpuPercent = 0;
     private volatile long lastMemoryMb = 0;
+    private final OperatingSystemMXBean osBean;
+    private final MemoryMXBean memoryBean;
 
     public SelfProtectionMonitor(AgentConfig config) {
         this.config = config;
+        this.osBean = ManagementFactory.getOperatingSystemMXBean();
+        this.memoryBean = ManagementFactory.getMemoryMXBean();
         this.scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "perfscope-self-protection");
             t.setDaemon(true);
@@ -52,9 +56,6 @@ public class SelfProtectionMonitor {
     }
 
     private void checkAndProtect(long cpuThreshold, long memoryThreshold) {
-        OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
-        MemoryMXBean memoryBean = ManagementFactory.getMemoryMXBean();
-
         double cpuLoad = 0;
         if (osBean instanceof com.sun.management.OperatingSystemMXBean sunOs) {
             cpuLoad = sunOs.getProcessCpuLoad() * 100;

@@ -3,6 +3,7 @@ package com.perfscope.server.alert.notifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.perfscope.server.alert.model.ChannelConfig;
 import com.perfscope.server.entity.AlertEvent;
+import com.perfscope.server.util.UrlValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
@@ -29,6 +30,10 @@ public class WeComNotifier implements Notifier {
     public boolean send(AlertEvent alert, ChannelConfig config) {
         if (config == null || config.getWebhook() == null || config.getWebhook().isBlank()) {
             log.warn("[WeComNotifier] No webhook configured");
+            return false;
+        }
+        if (!UrlValidator.isAllowed(config.getWebhook())) {
+            log.warn("[WeComNotifier] Webhook URL not allowed: {}", config.getWebhook());
             return false;
         }
         try {

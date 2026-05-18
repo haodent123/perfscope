@@ -7,6 +7,7 @@ import com.perfscope.server.mapper.ProjectConfigMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import jakarta.annotation.PostConstruct;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,7 +41,7 @@ public class SseController {
 
     @GetMapping(value = "/config-stream/{projectId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter configStream(@PathVariable String projectId) {
-        SseEmitter emitter = new SseEmitter(0L); // no timeout
+        SseEmitter emitter = new SseEmitter(1800000L); // 30 minutes timeout
         emitters.put(projectId, emitter);
 
         emitter.onCompletion(() -> emitters.remove(projectId));
@@ -50,6 +51,11 @@ public class SseController {
         // Send initial config
         sendConfig(projectId, emitter);
         return emitter;
+    }
+
+    @PostConstruct
+    public void start() {
+        scheduler.scheduleAtFixedRate(this::checkAndPush, 10, 10, TimeUnit.SECONDS);
     }
 
     // Background task: check config changes every 10s and push to connected agents

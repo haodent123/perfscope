@@ -83,7 +83,7 @@ class AgentE2ETest {
         for (Path f : files) {
             totalEvents += Files.readAllLines(f).size();
         }
-        System.out.println("Total events captured: " + totalEvents);
+        // System.out.println("Total events captured: " + totalEvents);
         assertTrue(totalEvents >= 95, "Should capture >= 95% of 100 requests, got " + totalEvents);
     }
 }

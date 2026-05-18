@@ -52,6 +52,11 @@ public class RedisService {
         return redisTemplate.expire(key, timeoutSec, TimeUnit.SECONDS);
     }
 
+    public Long getTTL(String key) {
+        Long ttl = redisTemplate.getExpire(key, TimeUnit.SECONDS);
+        return ttl != null ? ttl : 0L;
+    }
+
     // Hash ops
     public void hSet(String key, String field, Object value) {
         redisTemplate.opsForHash().put(key, field, value);

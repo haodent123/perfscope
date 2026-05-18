@@ -181,33 +181,40 @@ public class RuleEngine {
         double increasePercent = config.getIncreasePercent() != null ? config.getIncreasePercent() : 50.0;
         String baselineKey = "perfscope:trend:baseline:" + rule.getProjectId() + ":" + payload.getInterfacePath();
 
-        try {
-            Object baselineRaw = redisService.get(baselineKey);
-            double baseline;
-            if (baselineRaw != null) {
-                baseline = Double.parseDouble(baselineRaw.toString());
-            } else {
-                // No baseline yet; compute from current payload and store for next time
-                baseline = payload.getAvgDurationMs();
-                redisService.set(baselineKey, String.valueOf(baseline), 86400);
+        // Use local per-key lock for atomic read-modify-write (single-instance safety)
+        // TODO: For multi-instance deployments, replace with Redis Lua script
+        synchronized (baselineKey.intern()) {
+            try {
+                Object baselineRaw = redisService.get(baselineKey);
+                double baseline;
+                if (baselineRaw != null) {
+                    baseline = Double.parseDouble(baselineRaw.toString());
+                } else {
+                    // No baseline yet; compute from current payload and store for next time
+                    baseline = payload.getAvgDurationMs();
+                    redisService.set(baselineKey, String.valueOf(baseline), 86400);
+                    return false;
+                }
+
+                if (baseline <= 0) {
+                    return false;
+                }
+
+                double current = payload.getAvgDurationMs();
+                double actualIncrease = ((current - baseline) / baseline) * 100.0;
+                boolean triggered = actualIncrease >= increasePercent;
+
+                // Do NOT update baseline when anomalous data triggers an alert
+                if (!triggered) {
+                    double newBaseline = baseline * 0.7 + current * 0.3;
+                    redisService.set(baselineKey, String.valueOf(newBaseline), 86400);
+                }
+
+                return triggered;
+            } catch (Exception e) {
+                log.warn("[RuleEngine] Trend evaluation failed for rule {}: {}", rule.getId(), e.getMessage());
                 return false;
             }
-
-            if (baseline <= 0) {
-                return false;
-            }
-
-            double current = payload.getAvgDurationMs();
-            double actualIncrease = ((current - baseline) / baseline) * 100.0;
-
-            // Update baseline with exponential moving average (weight 0.3 for current)
-            double newBaseline = baseline * 0.7 + current * 0.3;
-            redisService.set(baselineKey, String.valueOf(newBaseline), 86400);
-
-            return actualIncrease >= increasePercent;
-        } catch (Exception e) {
-            log.warn("[RuleEngine] Trend evaluation failed for rule {}: {}", rule.getId(), e.getMessage());
-            return false;
         }
     }
 

@@ -9,6 +9,7 @@ import com.perfscope.server.service.SlowRequestEsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.messaging.handler.annotation.Header;
@@ -28,15 +29,18 @@ public class PerformanceEventConsumer {
     private final SlowRequestLogMapper slowRequestLogMapper;
     private final SlowRequestEsService slowRequestEsService;
     private final PerfscopeProperties properties;
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
     public PerformanceEventConsumer(MinuteAggregator minuteAggregator,
                                      SlowRequestLogMapper slowRequestLogMapper,
                                      SlowRequestEsService slowRequestEsService,
-                                     PerfscopeProperties properties) {
+                                     PerfscopeProperties properties,
+                                     KafkaTemplate<String, String> kafkaTemplate) {
         this.minuteAggregator = minuteAggregator;
         this.slowRequestLogMapper = slowRequestLogMapper;
         this.slowRequestEsService = slowRequestEsService;
         this.properties = properties;
+        this.kafkaTemplate = kafkaTemplate;
     }
 
     @KafkaListener(topics = "#{@perfscopeProperties.consumer.topics.split(',')}",
@@ -66,6 +70,17 @@ public class PerformanceEventConsumer {
             }
         } catch (Exception e) {
             log.error("[Perfscope] Failed to process message from {}: {}", topic, message, e);
+            // Send to Dead Letter Topic for manual inspection
+            try {
+                kafkaTemplate.send(topic + ".dlt", message);
+                log.warn("[Perfscope] Message sent to DLT: {}.dlt", topic);
+            } catch (Exception dltEx) {
+                log.error("[Perfscope] Failed to send message to DLT", dltEx);
+            }
+            // Still ack to avoid infinite retry loop; DLT holds the failed message
+            if (ack != null) {
+                ack.acknowledge();
+            }
         }
     }
 

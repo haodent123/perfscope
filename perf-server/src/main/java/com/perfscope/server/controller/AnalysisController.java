@@ -28,6 +28,17 @@ public class AnalysisController {
         String trendData = body.get("trend_data") != null ? body.get("trend_data").toString() : null;
         String sourceCode = body.get("source_code") != null ? body.get("source_code").toString() : null;
 
+        // Input size validation to prevent memory exhaustion and prompt injection
+        if (slowSamples != null && slowSamples.length() > 500_000) {
+            return ApiResponse.error(400, "slow_samples exceeds maximum size of 500KB");
+        }
+        if (trendData != null && trendData.length() > 500_000) {
+            return ApiResponse.error(400, "trend_data exceeds maximum size of 500KB");
+        }
+        if (sourceCode != null && sourceCode.length() > 1_000_000) {
+            return ApiResponse.error(400, "source_code exceeds maximum size of 1MB");
+        }
+
         AnalysisTask task = analysisTaskService.createTask(
                 projectId, interfacePath, httpMethod, codeHash, slowSamples, trendData, sourceCode);
         return ApiResponse.success(task);

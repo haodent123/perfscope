@@ -25,7 +25,7 @@ public class MinuteAggregator {
     private final InterfaceStatsMinuteMapper statsMapper;
 
     // Key: projectId + "#" + interfacePath + "#" + httpMethod + "#" + minute
-    private final Map<String, AggBucket> buckets = new ConcurrentHashMap<>();
+    private volatile Map<String, AggBucket> buckets = new ConcurrentHashMap<>();
     private final ReentrantLock flushLock = new ReentrantLock();
 
     public MinuteAggregator(InterfaceStatsMinuteMapper statsMapper) {
@@ -64,7 +64,7 @@ public class MinuteAggregator {
         flushLock.lock();
         try {
             toFlush = new ArrayList<>(buckets.values());
-            buckets.clear();
+            buckets = new ConcurrentHashMap<>();
         } finally {
             flushLock.unlock();
         }

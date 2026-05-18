@@ -3,6 +3,7 @@ package com.perfscope.server.alert.notifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.perfscope.server.alert.model.ChannelConfig;
 import com.perfscope.server.entity.AlertEvent;
+import com.perfscope.server.util.UrlValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpEntity;
@@ -36,6 +37,10 @@ public class WebhookNotifier implements Notifier {
         String url = config.getUrl();
         if (url == null || url.isBlank()) {
             log.warn("[WebhookNotifier] Missing URL for alert {}", alert.getId());
+            return false;
+        }
+        if (!UrlValidator.isAllowed(url)) {
+            log.warn("[WebhookNotifier] URL not allowed for alert {}: {}", alert.getId(), url);
             return false;
         }
 

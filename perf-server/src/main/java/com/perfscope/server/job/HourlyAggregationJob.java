@@ -69,7 +69,12 @@ public class HourlyAggregationJob {
             hourly.setP95Ms(p95);
             hourly.setP99Ms(p99);
 
-            hourlyMapper.insert(hourly);
+            hourlyMapper.upsert(
+                    hourly.getProjectId(), hourly.getInterfacePath(), hourly.getHttpMethod(),
+                    hourly.getStatDate(), hourly.getStatHour(),
+                    hourly.getTotalCount(), hourly.getSlowCount(), hourly.getErrorCount(),
+                    hourly.getAvgMs(), hourly.getMaxMs(), hourly.getP95Ms(), hourly.getP99Ms()
+            );
         }
 
         log.info("[Perfscope] Hourly aggregation completed: {} groups from {} minute records", grouped.size(), minutes.size());

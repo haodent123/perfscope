@@ -118,7 +118,6 @@ public class PerfInterceptor {
             }
 
             String[] info = REQUEST_INFO.get();
-            REQUEST_INFO.remove();
             String interfacePath = info != null ? info[0] : "unknown";
             String httpMethod = info != null ? info[1] : "UNKNOWN";
 
@@ -143,6 +142,8 @@ public class PerfInterceptor {
             consecutiveErrors.set(0);
         } catch (Throwable t) {
             handleError(t);
+        } finally {
+            REQUEST_INFO.remove();
         }
     }
 
@@ -163,10 +164,12 @@ public class PerfInterceptor {
         long errors = consecutiveErrors.incrementAndGet();
         log.warn("[Perfscope] Interceptor error [{}]: {}: {}", errors, t.getClass().getName(), t.getMessage());
         if (errors >= 10) {
-            degraded = true;
-            degradeUntil = System.currentTimeMillis() + (config != null ? config.getDegradeDurationSec() : 60) * 1000L;
-            log.warn("[Perfscope] Auto-degraded for {}s due to consecutive errors", (config != null ? config.getDegradeDurationSec() : 60));
-            consecutiveErrors.set(0);
+            long degradeDurationMs = (config != null ? config.getDegradeDurationSec() : 60) * 1000L;
+            if (consecutiveErrors.compareAndSet(errors, 0)) {
+                degraded = true;
+                degradeUntil = System.currentTimeMillis() + degradeDurationMs;
+                log.warn("[Perfscope] Auto-degraded for {}s due to consecutive errors", (config != null ? config.getDegradeDurationSec() : 60));
+            }
         }
     }
 

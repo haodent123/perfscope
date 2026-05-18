@@ -43,7 +43,7 @@ public class AnalysisTaskService {
                                     String codeHash, String slowSamples, String trendData, String sourceCode) {
         // Check cache first
         if (codeHash != null && !codeHash.isBlank()) {
-            String cacheKey = CACHE_PREFIX + codeHash;
+            String cacheKey = CACHE_PREFIX + projectId + ":" + codeHash;
             Object cached = redisService.get(cacheKey);
             if (cached != null) {
                 log.info("[Analysis] Cache hit for codeHash={}", codeHash);
@@ -132,7 +132,7 @@ public class AnalysisTaskService {
 
                 // Cache result
                 if (task.getCodeHash() != null && !task.getCodeHash().isBlank()) {
-                    redisService.set(CACHE_PREFIX + task.getCodeHash(), response.getContent(), 86400);
+                    redisService.set(CACHE_PREFIX + task.getProjectId() + ":" + task.getCodeHash(), response.getContent(), 86400);
                 }
             } else {
                 task.setStatus("FAILED");

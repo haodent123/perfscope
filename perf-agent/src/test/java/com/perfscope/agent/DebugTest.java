@@ -8,9 +8,9 @@ class DebugTest {
     void debugClassLoading() throws Exception {
         try {
             Class.forName("com.perfscope.agent.MockHttpHandler");
-            System.out.println("MockHttpHandler ALREADY loaded by: " + Class.forName("com.perfscope.agent.MockHttpHandler").getClassLoader());
+            // System.out.println("MockHttpHandler ALREADY loaded by: " + Class.forName("com.perfscope.agent.MockHttpHandler").getClassLoader());
         } catch (ClassNotFoundException e) {
-            System.out.println("MockHttpHandler NOT yet loaded");
+            // System.out.println("MockHttpHandler NOT yet loaded");
         }
     }
 }

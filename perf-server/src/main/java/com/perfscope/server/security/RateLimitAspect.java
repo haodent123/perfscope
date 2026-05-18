@@ -67,8 +67,8 @@ public class RateLimitAspect {
                     Long.class);
             return result != null && result == 1;
         } catch (Exception e) {
-            // If Redis fails, allow the request (fail open)
-            return true;
+            log.warn("[RateLimit] Redis unavailable, failing closed for key={}: {}", key, e.getMessage());
+            return false;
         }
     }
 
