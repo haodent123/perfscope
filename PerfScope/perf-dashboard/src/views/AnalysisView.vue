@@ -1,0 +1,240 @@
+<template>
+  <div>
+    <div class="toolbar">
+      <h2>AI Performance Analysis</h2>
+    </div>
+
+    <div class="card" v-if="!task">
+      <div class="form-group">
+        <label>Project ID</label>
+        <input v-model="form.projectId" placeholder="e.g. test-project" />
+      </div>
+      <div class="form-group">
+        <label>Interface Path</label>
+        <input v-model="form.interfacePath" placeholder="e.g. /api/orders" />
+      </div>
+      <div class="form-group">
+        <label>HTTP Method</label>
+        <select v-model="form.httpMethod">
+          <option>GET</option>
+          <option>POST</option>
+          <option>PUT</option>
+          <option>DELETE</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Source Code (optional)</label>
+        <textarea v-model="form.sourceCode" rows="6" placeholder="Paste controller/service code here..."></textarea>
+      </div>
+      <button class="btn btn-primary" @click="submit" :disabled="submitting">
+        {{ submitting ? 'Analyzing...' : 'Start AI Analysis' }}
+      </button>
+    </div>
+
+    <div v-else class="result-card">
+      <div class="status-badge" :class="task.status">{{ task.status }}</div>
+      <div v-if="task.status === 'PENDING' || task.status === 'RUNNING'" class="polling">
+        Analysis in progress... checking again in 3s
+      </div>
+
+      <div v-if="task.status === 'SUCCESS'" class="analysis-result">
+        <h3>{{ task.bottleneck }}</h3>
+        <div class="confidence">Confidence: {{ task.confidence }}%</div>
+
+        <div class="suggestions">
+          <h4>Optimization Suggestions</h4>
+          <div v-for="(s, idx) in parsedSuggestions" :key="idx" class="suggestion-item">
+            <div class="suggestion-header">
+              <span class="tag" :class="s.priority">{{ s.priority }}</span>
+              <span class="type">{{ s.type }}</span>
+            </div>
+            <p>{{ s.description }}</p>
+            <pre v-if="s.code"><code>{{ s.code }}</code></pre>
+          </div>
+        </div>
+
+        <div class="feedback">
+          <p>Was this analysis helpful?</p>
+          <button class="btn" @click="feedback(true)">👍 Yes</button>
+          <button class="btn" @click="feedback(false)">👎 No</button>
+        </div>
+      </div>
+
+      <div v-if="task.status === 'FAILED'" class="error">
+        {{ task.bottleneck }}
+      </div>
+
+      <button class="btn btn-secondary" @click="reset">New Analysis</button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, onUnmounted } from 'vue'
+import axios from 'axios'
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8081/api',
+  timeout: 10000,
+})
+
+const form = reactive({
+  projectId: 'test-project',
+  interfacePath: '',
+  httpMethod: 'GET',
+  sourceCode: '',
+})
+
+const task = ref<any>(null)
+const submitting = ref(false)
+const parsedSuggestions = ref<any[]>([])
+let pollTimer: any = null
+
+async function submit() {
+  submitting.value = true
+  try {
+    const res = await api.post('/analysis/async', {
+      project_id: form.projectId,
+      interface_path: form.interfacePath,
+      http_method: form.httpMethod,
+      source_code: form.sourceCode,
+    })
+    task.value = res.data.data
+    startPolling()
+  } finally {
+    submitting.value = false
+  }
+}
+
+function startPolling() {
+  pollTimer = setInterval(async () => {
+    if (!task.value || task.value.status === 'SUCCESS' || task.value.status === 'FAILED') {
+      clearInterval(pollTimer)
+      return
+    }
+    const res = await api.get(`/analysis/result/${task.value.id}`)
+    task.value = res.data.data
+    if (task.value.status === 'SUCCESS' && task.value.suggestions) {
+      try {
+        parsedSuggestions.value = JSON.parse(task.value.suggestions)
+      } catch (e) {
+        parsedSuggestions.value = []
+      }
+      clearInterval(pollTimer)
+    }
+    if (task.value.status === 'FAILED') {
+      clearInterval(pollTimer)
+    }
+  }, 3000)
+}
+
+async function feedback(helpful: boolean) {
+  await api.post('/analysis/feedback', {
+    task_id: task.value.id,
+    helpful,
+    comment: '',
+  })
+  alert('Thank you for your feedback!')
+}
+
+function reset() {
+  task.value = null
+  parsedSuggestions.value = []
+  if (pollTimer) clearInterval(pollTimer)
+}
+
+onUnmounted(() => {
+  if (pollTimer) clearInterval(pollTimer)
+})
+</script>
+
+<style scoped>
+.toolbar { margin-bottom: 1.25rem; }
+.toolbar h2 { margin: 0; font-size: 1.25rem; }
+
+.card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+.form-group { margin-bottom: 1rem; }
+.form-group label { display: block; font-size: 0.85rem; color: #555; margin-bottom: 0.25rem; }
+.form-group input, .form-group select, .form-group textarea {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+.btn {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  margin-right: 0.5rem;
+}
+.btn-primary { background: #4f6ef7; color: #fff; }
+.btn-secondary { background: #e0e2f7; color: #4f6ef7; }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.result-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+
+.status-badge {
+  display: inline-block;
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.status-badge.PENDING { background: #fff7e6; color: #d48806; }
+.status-badge.RUNNING { background: #e6f7ff; color: #096dd9; }
+.status-badge.SUCCESS { background: #f6ffed; color: #389e0d; }
+.status-badge.FAILED { background: #fff1f0; color: #cf1322; }
+
+.polling { color: #888; margin: 1rem 0; }
+
+.analysis-result h3 { margin-top: 1rem; font-size: 1.1rem; color: #1a1a2e; }
+.confidence { color: #4f6ef7; font-weight: 600; margin-bottom: 1rem; }
+
+.suggestions { margin-top: 1rem; }
+.suggestion-item {
+  border: 1px solid #eee;
+  border-radius: 6px;
+  padding: 1rem;
+  margin-bottom: 0.75rem;
+}
+.suggestion-header { display: flex; gap: 0.5rem; margin-bottom: 0.5rem; }
+.type { font-size: 0.8rem; color: #666; }
+
+.tag {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.tag.high { background: #fff1f0; color: #cf1322; }
+.tag.medium { background: #fff7e6; color: #d48806; }
+.tag.low { background: #f6ffed; color: #389e0d; }
+
+pre {
+  background: #f5f7fa;
+  padding: 0.75rem;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 0.85rem;
+}
+
+.feedback { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #eee; }
+.error { color: #cf1322; margin: 1rem 0; }
+</style>
