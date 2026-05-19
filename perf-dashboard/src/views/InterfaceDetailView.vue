@@ -1,23 +1,23 @@
 <template>
   <div>
     <div class="breadcrumb">
-      <router-link to="/interfaces" class="link">&larr; Interfaces</router-link>
+      <router-link to="/interfaces" class="link">{{ $t('interfaceDetail.backToInterfaces') }}</router-link>
     </div>
     <h2 class="title">{{ decodedPath }}</h2>
 
-    <div v-if="loading" class="loading">Loading...</div>
+    <div v-if="loading" class="loading">{{ $t('interfaceDetail.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else class="grid">
       <div class="card">
-        <div class="card-title">Slow Traces</div>
+        <div class="card-title">{{ $t('interfaceDetail.slowTraces') }}</div>
         <table>
           <thead>
             <tr>
-              <th>Trace ID</th>
-              <th>Duration</th>
-              <th>Status</th>
-              <th>Time</th>
-              <th>Action</th>
+              <th>{{ $t('interfaceDetail.traceId') }}</th>
+              <th>{{ $t('interfaceDetail.duration') }}</th>
+              <th>{{ $t('interfaceDetail.status') }}</th>
+              <th>{{ $t('interfaceDetail.time') }}</th>
+              <th>{{ $t('interfaceDetail.action') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -31,7 +31,7 @@
               </td>
               <td>{{ formatTime(t.createdAt) }}</td>
               <td>
-                <router-link class="link" :to="`/traces/${t.traceId}`">View</router-link>
+                <router-link class="link" :to="`/traces/${t.traceId}`">{{ $t('interfaceDetail.view') }}</router-link>
               </td>
             </tr>
           </tbody>

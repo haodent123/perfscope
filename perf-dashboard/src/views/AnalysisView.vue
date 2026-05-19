@@ -1,20 +1,20 @@
 <template>
   <div>
     <div class="toolbar">
-      <h2>AI Performance Analysis</h2>
+      <h2>{{ $t('analysis.title') }}</h2>
     </div>
 
     <div class="card" v-if="!task">
       <div class="form-group">
-        <label>Project ID</label>
-        <input v-model="form.projectId" placeholder="e.g. test-project" />
+        <label>{{ $t('analysis.projectId') }}</label>
+        <input v-model="form.projectId" :placeholder="$t('analysis.projectIdPlaceholder')" />
       </div>
       <div class="form-group">
-        <label>Interface Path</label>
-        <input v-model="form.interfacePath" placeholder="e.g. /api/orders" />
+        <label>{{ $t('analysis.interfacePath') }}</label>
+        <input v-model="form.interfacePath" :placeholder="$t('analysis.interfacePathPlaceholder')" />
       </div>
       <div class="form-group">
-        <label>HTTP Method</label>
+        <label>{{ $t('analysis.httpMethod') }}</label>
         <select v-model="form.httpMethod">
           <option>GET</option>
           <option>POST</option>
@@ -23,18 +23,18 @@
         </select>
       </div>
       <div class="form-group">
-        <label>Source Code (optional)</label>
-        <textarea v-model="form.sourceCode" rows="6" placeholder="Paste controller/service code here..."></textarea>
+        <label>{{ $t('analysis.sourceCode') }}</label>
+        <textarea v-model="form.sourceCode" rows="6" :placeholder="$t('analysis.sourceCodePlaceholder')"></textarea>
       </div>
       <button class="btn btn-primary" @click="submit" :disabled="submitting">
-        {{ submitting ? 'Analyzing...' : 'Start AI Analysis' }}
+        {{ submitting ? $t('analysis.analyzing') : $t('analysis.startAnalysis') }}
       </button>
     </div>
 
     <div v-else class="result-card">
       <div class="status-badge" :class="task.status">{{ task.status }}</div>
       <div v-if="task.status === 'PENDING' || task.status === 'RUNNING'" class="polling">
-        Analysis in progress... checking again in 3s
+        {{ $t('analysis.polling') }}
       </div>
 
       <!-- Code Structure Section -->
@@ -42,50 +42,50 @@
         <div class="code-structure-header" @click="codeStructureExpanded = !codeStructureExpanded">
           <span class="parser-status">
             <span class="status-dot green"></span>
-            Structured analysis
+            {{ $t('analysis.structuredAnalysis') }}
           </span>
           <span class="toggle-icon">{{ codeStructureExpanded ? '▼' : '▶' }}</span>
         </div>
         <div v-show="codeStructureExpanded" class="code-structure-body">
           <div class="cs-section">
-            <strong>Class:</strong> {{ parsedMetadata.packageName ? parsedMetadata.packageName + '.' : '' }}{{ parsedMetadata.className }}
-            ({{ parsedMetadata.layer }}, {{ parsedMetadata.totalLines }} lines)
+            <strong>{{ $t('analysis.classLabel') }}</strong> {{ parsedMetadata.packageName ? parsedMetadata.packageName + '.' : '' }}{{ parsedMetadata.className }}
+            ({{ parsedMetadata.layer }}, {{ parsedMetadata.totalLines }} {{ $t('analysis.lines') }})
           </div>
           <div v-if="parsedMetadata.methods && parsedMetadata.methods.length" class="cs-section">
-            <strong>Methods ({{ parsedMetadata.methods.length }}):</strong>
+            <strong>{{ $t('analysis.methods') }} ({{ parsedMetadata.methods.length }}):</strong>
             <div v-for="(m, idx) in parsedMetadata.methods" :key="idx" class="cs-method">
               <span :class="['complexity-badge', complexityClass(m.complexity)]">
                 {{ m.complexity }}
               </span>
               <span class="method-sig">{{ m.name }}({{ paramTypes(m.parameters) }})</span>
-              <span class="method-meta">{{ m.lineCount }} lines</span>
+              <span class="method-meta">{{ m.lineCount }} {{ $t('analysis.lines') }}</span>
               <span v-if="m.lineCount > 100 || m.complexity > 20" class="method-flag">⚠️</span>
             </div>
           </div>
           <div v-if="parsedMetadata.fields && parsedMetadata.fields.length" class="cs-section">
-            <strong>Fields:</strong> {{ formatFields(parsedMetadata.fields) }}
+            <strong>{{ $t('analysis.fields') }}</strong> {{ formatFields(parsedMetadata.fields) }}
           </div>
           <div v-if="parsedMetadata.sqlStatements && parsedMetadata.sqlStatements.length" class="cs-section">
-            <strong>SQL:</strong>
+            <strong>{{ $t('analysis.sql') }}</strong>
             <span v-for="(s, idx) in parsedMetadata.sqlStatements" :key="idx" class="sql-tag">{{ s.sqlType }}</span>
           </div>
           <div v-if="parsedMetadata.staticCheckWarnings && parsedMetadata.staticCheckWarnings.length" class="cs-section">
-            <strong>Warnings:</strong>
+            <strong>{{ $t('analysis.warnings') }}</strong>
             <div v-for="(w, idx) in parsedMetadata.staticCheckWarnings" :key="idx" class="cs-warning">{{ w }}</div>
           </div>
         </div>
       </div>
       <div v-else-if="task.status === 'SUCCESS' || task.status === 'FAILED'" class="parser-status raw">
         <span class="status-dot gray"></span>
-        Raw analysis
+        {{ $t('analysis.rawAnalysis') }}
       </div>
 
       <div v-if="task.status === 'SUCCESS'" class="analysis-result">
         <h3>{{ task.bottleneck }}</h3>
-        <div class="confidence">Confidence: {{ task.confidence }}%</div>
+        <div class="confidence">{{ $t('analysis.confidence') }} {{ task.confidence }}%</div>
 
         <div class="suggestions">
-          <h4>Optimization Suggestions</h4>
+          <h4>{{ $t('analysis.optimizationSuggestions') }}</h4>
           <div v-for="(s, idx) in parsedSuggestions" :key="idx" class="suggestion-item">
             <div class="suggestion-header">
               <span class="tag" :class="s.priority">{{ s.priority }}</span>
@@ -97,9 +97,9 @@
         </div>
 
         <div class="feedback">
-          <p>Was this analysis helpful?</p>
-          <button class="btn" @click="feedback(true)">👍 Yes</button>
-          <button class="btn" @click="feedback(false)">👎 No</button>
+          <p>{{ $t('analysis.feedbackQuestion') }}</p>
+          <button class="btn" @click="feedback(true)">{{ $t('analysis.yes') }}</button>
+          <button class="btn" @click="feedback(false)">{{ $t('analysis.no') }}</button>
         </div>
       </div>
 
@@ -107,7 +107,7 @@
         {{ task.bottleneck }}
       </div>
 
-      <button class="btn btn-secondary" @click="reset">New Analysis</button>
+      <button class="btn btn-secondary" @click="reset">{{ $t('analysis.newAnalysis') }}</button>
     </div>
   </div>
 </template>
@@ -115,10 +115,21 @@
 <script setup lang="ts">
 import { ref, reactive, onUnmounted } from 'vue'
 import axios from 'axios'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8093/api',
   timeout: 10000,
+})
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('accessToken')
+  if (token) {
+    config.headers.Authorization = 'Bearer ' + token
+  }
+  return config
 })
 
 const form = reactive({
@@ -189,7 +200,7 @@ async function feedback(helpful: boolean) {
     helpful,
     comment: '',
   })
-  alert('Thank you for your feedback!')
+  alert(t('analysis.thanksFeedback'))
 }
 
 function reset() {

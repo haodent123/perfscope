@@ -1,30 +1,30 @@
 <template>
   <div>
     <div class="toolbar">
-      <input v-model="search" placeholder="Search interface..." @keyup.enter="load" />
+      <input v-model="search" :placeholder="$t('interfaces.searchPlaceholder')" @keyup.enter="load" />
       <select v-model="sort">
-        <option value="slow_rate">Slow Rate</option>
-        <option value="duration">Duration</option>
-        <option value="count">Count</option>
+        <option value="slow_rate">{{ $t('interfaces.sortBySlowRate') }}</option>
+        <option value="duration">{{ $t('interfaces.sortByDuration') }}</option>
+        <option value="count">{{ $t('interfaces.sortByCount') }}</option>
       </select>
-      <button class="btn btn-primary" @click="load">Search</button>
+      <button class="btn btn-primary" @click="load">{{ $t('interfaces.search') }}</button>
     </div>
 
-    <div v-if="loading" class="loading">Loading...</div>
+    <div v-if="loading" class="loading">{{ $t('interfaces.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else class="card">
       <table>
         <thead>
           <tr>
-            <th>Interface</th>
-            <th>Total</th>
-            <th>Slow</th>
-            <th>Error</th>
-            <th>Avg</th>
-            <th>P95</th>
-            <th>P99</th>
-            <th>Slow Rate</th>
-            <th>Action</th>
+            <th>{{ $t('interfaces.interface') }}</th>
+            <th>{{ $t('interfaces.total') }}</th>
+            <th>{{ $t('interfaces.slow') }}</th>
+            <th>{{ $t('interfaces.error') }}</th>
+            <th>{{ $t('interfaces.avg') }}</th>
+            <th>{{ $t('interfaces.p95') }}</th>
+            <th>{{ $t('interfaces.p99') }}</th>
+            <th>{{ $t('interfaces.slowRate') }}</th>
+            <th>{{ $t('interfaces.action') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -46,7 +46,7 @@
             </td>
             <td>
               <router-link class="link" :to="`/interfaces/${encodeURIComponent(item.interfacePath)}/traces`">
-                Traces
+                {{ $t('interfaces.traces') }}
               </router-link>
             </td>
           </tr>

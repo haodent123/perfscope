@@ -1,14 +1,14 @@
 <template>
   <div>
     <div class="breadcrumb">
-      <span class="link" @click="$router.back()">&larr; Back</span>
+      <span class="link" @click="$router.back()">{{ $t('traceDetail.back') }}</span>
     </div>
 
-    <div v-if="loading" class="loading">Loading...</div>
+    <div v-if="loading" class="loading">{{ $t('traceDetail.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else-if="trace" class="grid">
       <div class="card header-card">
-        <div class="trace-id">Trace: {{ trace.traceId }}</div>
+        <div class="trace-id">{{ $t('traceDetail.traceLabel') }} {{ trace.traceId }}</div>
         <div class="trace-meta">
           <span class="tag" :class="trace.httpMethod">{{ trace.httpMethod }}</span>
           <span>{{ trace.interfacePath }}</span>
@@ -20,12 +20,12 @@
       </div>
 
       <div class="card">
-        <div class="card-title">Request Params</div>
-        <pre class="code-block">{{ trace.requestParams || 'N/A' }}</pre>
+        <div class="card-title">{{ $t('traceDetail.requestParams') }}</div>
+        <pre class="code-block">{{ trace.requestParams || $t('traceDetail.na') }}</pre>
       </div>
 
       <div class="card" v-if="trace.stackTrace">
-        <div class="card-title">Stack Trace</div>
+        <div class="card-title">{{ $t('traceDetail.stackTrace') }}</div>
         <pre class="code-block">{{ trace.stackTrace }}</pre>
       </div>
     </div>

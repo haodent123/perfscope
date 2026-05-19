@@ -1,16 +1,16 @@
 <template>
   <div class="login-page">
     <div class="login-card">
-      <h1>Perfscope</h1>
-      <p>Performance Monitoring Platform</p>
+      <h1>{{ $t('login.title') }}</h1>
+      <p>{{ $t('login.subtitle') }}</p>
       <div class="form-group">
-        <input v-model="form.username" placeholder="Username" @keyup.enter="login" />
+        <input v-model="form.username" :placeholder="$t('login.usernamePlaceholder')" @keyup.enter="login" />
       </div>
       <div class="form-group">
-        <input v-model="form.password" type="password" placeholder="Password" @keyup.enter="login" />
+        <input v-model="form.password" type="password" :placeholder="$t('login.passwordPlaceholder')" @keyup.enter="login" />
       </div>
       <button class="btn btn-primary btn-block" @click="login" :disabled="loading">
-        {{ loading ? 'Signing in...' : 'Sign In' }}
+        {{ loading ? $t('login.signingIn') : $t('login.signIn') }}
       </button>
       <div v-if="error" class="error">{{ error }}</div>
     </div>
@@ -26,6 +26,14 @@ const router = useRouter()
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8093/api',
   timeout: 10000,
+})
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('accessToken')
+  if (token) {
+    config.headers.Authorization = 'Bearer ' + token
+  }
+  return config
 })
 
 const form = reactive({ username: '', password: '' })

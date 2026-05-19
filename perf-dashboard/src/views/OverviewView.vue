@@ -5,36 +5,36 @@
         <option value="test-project">test-project</option>
       </select>
       <select v-model="range">
-        <option value="1h">Last 1h</option>
-        <option value="6h">Last 6h</option>
-        <option value="24h">Last 24h</option>
-        <option value="7d">Last 7d</option>
+        <option value="1h">{{ $t('overview.last1h') }}</option>
+        <option value="6h">{{ $t('overview.last6h') }}</option>
+        <option value="24h">{{ $t('overview.last24h') }}</option>
+        <option value="7d">{{ $t('overview.last7d') }}</option>
       </select>
     </div>
 
-    <div v-if="loading" class="loading">Loading...</div>
+    <div v-if="loading" class="loading">{{ $t('overview.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else-if="data" class="grid">
       <!-- Summary Cards -->
       <div class="summary-row">
         <div class="card stat-card">
-          <div class="stat-label">Total Requests</div>
+          <div class="stat-label">{{ $t('overview.totalRequests') }}</div>
           <div class="stat-value">{{ fmtNum(data.summary.totalRequests) }}</div>
         </div>
         <div class="card stat-card">
-          <div class="stat-label">Slow Requests</div>
+          <div class="stat-label">{{ $t('overview.slowRequests') }}</div>
           <div class="stat-value" :class="{warn: data.summary.slowCount > 0}">
             {{ fmtNum(data.summary.slowCount) }}
           </div>
         </div>
         <div class="card stat-card">
-          <div class="stat-label">Slow Rate</div>
+          <div class="stat-label">{{ $t('overview.slowRate') }}</div>
           <div class="stat-value" :class="{warn: data.summary.slowRate > 5}">
             {{ data.summary.slowRate.toFixed(2) }}%
           </div>
         </div>
         <div class="card stat-card">
-          <div class="stat-label">P95 Duration</div>
+          <div class="stat-label">{{ $t('overview.p95Duration') }}</div>
           <div class="stat-value">{{ data.summary.p95DurationMs }}ms</div>
         </div>
       </div>
@@ -42,11 +42,11 @@
       <!-- Charts -->
       <div class="charts-row">
         <div class="card chart-card">
-          <div class="card-title">Request Trend</div>
+          <div class="card-title">{{ $t('overview.requestTrend') }}</div>
           <div ref="trendChart" class="chart"></div>
         </div>
         <div class="card chart-card">
-          <div class="card-title">Top 10 Slow Interfaces</div>
+          <div class="card-title">{{ $t('overview.top10SlowInterfaces') }}</div>
           <div ref="topChart" class="chart"></div>
         </div>
       </div>
@@ -59,6 +59,9 @@ import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { getOverview, type OverviewData } from '../api/client'
 import { fmtNum } from '../utils/fmtNum'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const projectId = ref(import.meta.env.VITE_DEFAULT_PROJECT_ID || 'test-project')
 const range = ref('24h')
@@ -101,8 +104,8 @@ function renderCharts() {
       xAxis: { type: 'category', data: x, axisLabel: { fontSize: 11 } },
       yAxis: { type: 'value', axisLabel: { fontSize: 11 } },
       series: [
-        { name: 'Total', type: 'line', data: data.value.trend5Min.map(t => t.totalCount), smooth: true, lineStyle: { color: '#4f6ef7' }, itemStyle: { color: '#4f6ef7' }, showSymbol: false },
-        { name: 'Slow', type: 'line', data: data.value.trend5Min.map(t => t.slowCount), smooth: true, lineStyle: { color: '#d9363e' }, itemStyle: { color: '#d9363e' }, showSymbol: false },
+        { name: t('overview.total'), type: 'line', data: data.value.trend5Min.map(t => t.totalCount), smooth: true, lineStyle: { color: '#4f6ef7' }, itemStyle: { color: '#4f6ef7' }, showSymbol: false },
+        { name: t('overview.slow'), type: 'line', data: data.value.trend5Min.map(t => t.slowCount), smooth: true, lineStyle: { color: '#d9363e' }, itemStyle: { color: '#d9363e' }, showSymbol: false },
       ],
       legend: { top: 0, right: 10, textStyle: { fontSize: 11 } },
     })

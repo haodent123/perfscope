@@ -1,17 +1,34 @@
 <template>
   <div class="app">
     <nav class="nav">
-      <div class="nav-brand">Perfscope</div>
+      <div class="nav-brand">{{ $t('nav.brand') }}</div>
       <div class="nav-links">
-        <router-link to="/">Overview</router-link>
-        <router-link to="/interfaces">Interfaces</router-link>
-        <router-link to="/analysis">AI Analysis</router-link>
-        <router-link to="/alerts">Alerts</router-link>
-        <router-link to="/config">Config</router-link>
+        <router-link to="/">{{ $t('nav.overview') }}</router-link>
+        <router-link to="/interfaces">{{ $t('nav.interfaces') }}</router-link>
+        <router-link to="/analysis">{{ $t('nav.aiAnalysis') }}</router-link>
+        <router-link to="/alerts">{{ $t('nav.alerts') }}</router-link>
+        <router-link to="/config">{{ $t('nav.config') }}</router-link>
       </div>
       <div class="nav-actions">
+        <div class="lang-switch">
+          <button
+            class="lang-btn"
+            :class="{ active: locale === 'zh-CN' }"
+            @click="switchLang('zh-CN')"
+          >
+            {{ $t('nav.langZh') }}
+          </button>
+          <span class="lang-sep">|</span>
+          <button
+            class="lang-btn"
+            :class="{ active: locale === 'en-US' }"
+            @click="switchLang('en-US')"
+          >
+            {{ $t('nav.langEn') }}
+          </button>
+        </div>
         <span v-if="username" class="user">{{ username }}</span>
-        <button v-if="username" class="btn-logout" @click="logout">Logout</button>
+        <button v-if="username" class="btn-logout" @click="logout">{{ $t('nav.logout') }}</button>
       </div>
     </nav>
     <main class="main">
@@ -23,14 +40,21 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { getLocale, setLocale } from './locales'
 
 const route = useRoute()
 const router = useRouter()
 const username = ref(localStorage.getItem('role') || '')
+const locale = ref<string>(getLocale())
 
 watch(() => route.path, () => {
   username.value = localStorage.getItem('role') || ''
 })
+
+function switchLang(lang: string) {
+  setLocale(lang)
+  locale.value = lang
+}
 
 function logout() {
   localStorage.removeItem('accessToken')
@@ -95,6 +119,31 @@ function logout() {
 .btn-logout:hover {
   color: #fff;
   border-color: #fff;
+}
+.lang-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+}
+.lang-btn {
+  background: transparent;
+  border: none;
+  color: #a0a3bd;
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 3px;
+}
+.lang-btn:hover {
+  color: #fff;
+}
+.lang-btn.active {
+  color: #fff;
+  background: rgba(255,255,255,0.15);
+}
+.lang-sep {
+  color: #555;
 }
 .main {
   padding: 1.5rem 2rem;

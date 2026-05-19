@@ -1,38 +1,38 @@
 <template>
   <div>
     <div class="toolbar">
-      <h2>Configuration</h2>
+      <h2>{{ $t('config.title') }}</h2>
     </div>
 
     <div class="card">
-      <h3>Projects</h3>
-      <div v-if="projects.length === 0" class="empty">No projects found</div>
+      <h3>{{ $t('config.projects') }}</h3>
+      <div v-if="projects.length === 0" class="empty">{{ $t('config.noProjects') }}</div>
       <div v-else class="project-list">
         <div v-for="p in projects" :key="p.projectId" class="project-row">
           <div class="project-info">
             <strong>{{ p.projectName }}</strong>
             <span class="project-id">{{ p.projectId }}</span>
-            <span class="threshold">Threshold: {{ p.defaultThresholdMs }}ms</span>
+            <span class="threshold">{{ $t('config.threshold') }} {{ p.defaultThresholdMs }}ms</span>
           </div>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h3>Interface Thresholds</h3>
+      <h3>{{ $t('config.interfaceThresholds') }}</h3>
       <div class="toolbar">
-        <input v-model="search" placeholder="Search interface..." @keyup.enter="loadInterfaces" />
-        <button class="btn btn-primary" @click="loadInterfaces">Search</button>
+        <input v-model="search" :placeholder="$t('config.searchPlaceholder')" @keyup.enter="loadInterfaces" />
+        <button class="btn btn-primary" @click="loadInterfaces">{{ $t('config.search') }}</button>
       </div>
       <table v-if="interfaces.length > 0">
         <thead>
           <tr>
-            <th>Interface</th>
-            <th>Threshold (ms)</th>
-            <th>Stacktrace (ms)</th>
-            <th>Sampling Rate</th>
-            <th>Alert</th>
-            <th>Action</th>
+            <th>{{ $t('config.interface') }}</th>
+            <th>{{ $t('config.thresholdMs') }}</th>
+            <th>{{ $t('config.stacktraceMs') }}</th>
+            <th>{{ $t('config.samplingRate') }}</th>
+            <th>{{ $t('config.alert') }}</th>
+            <th>{{ $t('config.action') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -44,17 +44,17 @@
             <td><input type="number" v-model.number="item.thresholdMs" class="inline-input" /></td>
             <td><input type="number" v-model.number="item.stacktraceThresholdMs" class="inline-input" /></td>
             <td><input type="number" v-model.number="item.samplingRate" step="0.1" min="0" max="1" class="inline-input" /></td>
-            <td>{{ item.alertEnabled ? 'On' : 'Off' }}</td>
+            <td>{{ item.alertEnabled ? $t('config.on') : $t('config.off') }}</td>
             <td>
-              <button class="btn btn-sm" @click="saveInterface(item)">Save</button>
+              <button class="btn btn-sm" @click="saveInterface(item)">{{ $t('config.save') }}</button>
               <button class="btn btn-sm btn-secondary" @click="toggleAlert(item)">
-                {{ item.alertEnabled ? 'Disable' : 'Enable' }}
+                {{ item.alertEnabled ? $t('config.disable') : $t('config.enable') }}
               </button>
             </td>
           </tr>
         </tbody>
       </table>
-      <div v-else class="empty">No interfaces found</div>
+      <div v-else class="empty">{{ $t('config.noInterfaces') }}</div>
     </div>
   </div>
 </template>
@@ -62,6 +62,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import axios from 'axios'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8093/api',
@@ -110,9 +113,9 @@ async function saveInterface(item: any) {
     await api.put(`/config/interfaces/${item.id}/sampling`, {
       samplingRate: item.samplingRate,
     })
-    alert('Saved')
+    alert(t('config.saved'))
   } catch (e) {
-    alert('Save failed')
+    alert(t('config.saveFailed'))
   }
 }
 
@@ -121,7 +124,7 @@ async function toggleAlert(item: any) {
     await api.post(`/config/interfaces/${item.id}/alert-toggle?enabled=${!item.alertEnabled}`)
     item.alertEnabled = !item.alertEnabled
   } catch (e) {
-    alert('Toggle failed')
+    alert(t('config.toggleFailed'))
   }
 }
 </script>
