@@ -37,6 +37,49 @@
         Analysis in progress... checking again in 3s
       </div>
 
+      <!-- Code Structure Section -->
+      <div v-if="parsedMetadata" class="code-structure">
+        <div class="code-structure-header" @click="codeStructureExpanded = !codeStructureExpanded">
+          <span class="parser-status">
+            <span class="status-dot green"></span>
+            Structured analysis
+          </span>
+          <span class="toggle-icon">{{ codeStructureExpanded ? '▼' : '▶' }}</span>
+        </div>
+        <div v-show="codeStructureExpanded" class="code-structure-body">
+          <div class="cs-section">
+            <strong>Class:</strong> {{ parsedMetadata.packageName ? parsedMetadata.packageName + '.' : '' }}{{ parsedMetadata.className }}
+            ({{ parsedMetadata.layer }}, {{ parsedMetadata.totalLines }} lines)
+          </div>
+          <div v-if="parsedMetadata.methods && parsedMetadata.methods.length" class="cs-section">
+            <strong>Methods ({{ parsedMetadata.methods.length }}):</strong>
+            <div v-for="(m, idx) in parsedMetadata.methods" :key="idx" class="cs-method">
+              <span :class="['complexity-badge', complexityClass(m.complexity)]">
+                {{ m.complexity }}
+              </span>
+              <span class="method-sig">{{ m.name }}({{ paramTypes(m.parameters) }})</span>
+              <span class="method-meta">{{ m.lineCount }} lines</span>
+              <span v-if="m.lineCount > 100 || m.complexity > 20" class="method-flag">⚠️</span>
+            </div>
+          </div>
+          <div v-if="parsedMetadata.fields && parsedMetadata.fields.length" class="cs-section">
+            <strong>Fields:</strong> {{ formatFields(parsedMetadata.fields) }}
+          </div>
+          <div v-if="parsedMetadata.sqlStatements && parsedMetadata.sqlStatements.length" class="cs-section">
+            <strong>SQL:</strong>
+            <span v-for="(s, idx) in parsedMetadata.sqlStatements" :key="idx" class="sql-tag">{{ s.sqlType }}</span>
+          </div>
+          <div v-if="parsedMetadata.staticCheckWarnings && parsedMetadata.staticCheckWarnings.length" class="cs-section">
+            <strong>Warnings:</strong>
+            <div v-for="(w, idx) in parsedMetadata.staticCheckWarnings" :key="idx" class="cs-warning">{{ w }}</div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="task.status === 'SUCCESS' || task.status === 'FAILED'" class="parser-status raw">
+        <span class="status-dot gray"></span>
+        Raw analysis
+      </div>
+
       <div v-if="task.status === 'SUCCESS'" class="analysis-result">
         <h3>{{ task.bottleneck }}</h3>
         <div class="confidence">Confidence: {{ task.confidence }}%</div>
@@ -88,6 +131,8 @@ const form = reactive({
 const task = ref<any>(null)
 const submitting = ref(false)
 const parsedSuggestions = ref<any[]>([])
+const parsedMetadata = ref<any>(null)
+const codeStructureExpanded = ref(true)
 let pollTimer: any = null
 
 async function submit() {
@@ -122,6 +167,16 @@ function startPolling() {
       }
       clearInterval(pollTimer)
     }
+    // Parse metadata whenever task updates
+    if (task.value && task.value.parsedMetadata) {
+      try {
+        parsedMetadata.value = JSON.parse(task.value.parsedMetadata)
+      } catch (e) {
+        parsedMetadata.value = null
+      }
+    } else {
+      parsedMetadata.value = null
+    }
     if (task.value.status === 'FAILED') {
       clearInterval(pollTimer)
     }
@@ -140,7 +195,25 @@ async function feedback(helpful: boolean) {
 function reset() {
   task.value = null
   parsedSuggestions.value = []
+  parsedMetadata.value = null
+  codeStructureExpanded.value = true
   if (pollTimer) clearInterval(pollTimer)
+}
+
+function complexityClass(complexity: number): string {
+  if (complexity <= 10) return 'low'
+  if (complexity <= 20) return 'medium'
+  return 'high'
+}
+
+function paramTypes(params: any[] | undefined): string {
+  if (!params || !params.length) return ''
+  return params.map((p: any) => p.type).join(', ')
+}
+
+function formatFields(fields: any[] | undefined): string {
+  if (!fields || !fields.length) return ''
+  return fields.map((f: any) => f.name).join(', ')
 }
 
 onUnmounted(() => {
@@ -237,4 +310,48 @@ pre {
 
 .feedback { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #eee; }
 .error { color: #cf1322; margin: 1rem 0; }
+
+.code-structure { margin: 1rem 0; border: 1px solid #e8e8e8; border-radius: 6px; overflow: hidden; }
+.code-structure-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.6rem 0.9rem; background: #f8f9fa; cursor: pointer; user-select: none;
+}
+.parser-status { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; }
+.parser-status.raw { color: #888; padding: 0.6rem 0; font-size: 0.8rem; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.status-dot.green { background: #52c41a; }
+.status-dot.gray { background: #bfbfbf; }
+.toggle-icon { font-size: 0.75rem; color: #888; }
+
+.code-structure-body { padding: 0.75rem 0.9rem; background: #fff; }
+.cs-section { margin-bottom: 0.6rem; font-size: 0.85rem; color: #333; }
+.cs-section:last-child { margin-bottom: 0; }
+
+.cs-method {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.3rem 0; border-bottom: 1px solid #f0f0f0;
+}
+.cs-method:last-child { border-bottom: none; }
+
+.complexity-badge {
+  display: inline-block; min-width: 22px; text-align: center;
+  padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.7rem; font-weight: 700;
+}
+.complexity-badge.low { background: #f6ffed; color: #389e0d; }
+.complexity-badge.medium { background: #fff7e6; color: #d48806; }
+.complexity-badge.high { background: #fff1f0; color: #cf1322; }
+
+.method-sig { font-family: monospace; font-size: 0.8rem; color: #1a1a2e; }
+.method-meta { font-size: 0.75rem; color: #888; }
+.method-flag { font-size: 0.8rem; }
+
+.sql-tag {
+  display: inline-block; margin-right: 0.4rem;
+  padding: 0.1rem 0.35rem; border-radius: 4px;
+  background: #e6f7ff; color: #096dd9; font-size: 0.75rem;
+}
+
+.cs-warning {
+  font-size: 0.8rem; color: #d48806; padding: 0.15rem 0;
+}
 </style>

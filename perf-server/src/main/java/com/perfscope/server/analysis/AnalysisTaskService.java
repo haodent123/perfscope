@@ -1,9 +1,12 @@
 package com.perfscope.server.analysis;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.perfscope.server.entity.AnalysisTask;
 import com.perfscope.server.llm.*;
 import com.perfscope.server.mapper.AnalysisTaskMapper;
+import com.perfscope.server.parser.CodeStructure;
+import com.perfscope.server.parser.JavaSourceParser;
 import com.perfscope.server.service.RedisService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,17 +29,23 @@ public class AnalysisTaskService {
     private final PromptBuilder promptBuilder;
     private final ResultParser resultParser;
     private final RedisService redisService;
+    private final JavaSourceParser javaSourceParser;
+    private final ObjectMapper objectMapper;
 
     public AnalysisTaskService(AnalysisTaskMapper analysisTaskMapper,
                                List<LlmProvider> llmProviders,
                                PromptBuilder promptBuilder,
                                ResultParser resultParser,
-                               RedisService redisService) {
+                               RedisService redisService,
+                               JavaSourceParser javaSourceParser,
+                               ObjectMapper objectMapper) {
         this.analysisTaskMapper = analysisTaskMapper;
         this.llmProviders = llmProviders;
         this.promptBuilder = promptBuilder;
         this.resultParser = resultParser;
         this.redisService = redisService;
+        this.javaSourceParser = javaSourceParser;
+        this.objectMapper = objectMapper;
     }
 
     public AnalysisTask createTask(String projectId, String interfacePath, String httpMethod,
@@ -115,7 +124,7 @@ public class AnalysisTaskService {
         try {
             LlmProvider provider = selectProvider();
             String systemPrompt = promptBuilder.buildSystemPrompt();
-            String userPrompt = promptBuilder.buildUserPrompt(task);
+            String userPrompt = buildUserPromptWithFallback(task);
 
             LlmResponse response = provider.chat(systemPrompt, userPrompt);
 
@@ -147,6 +156,25 @@ public class AnalysisTaskService {
         task.setCompletedAt(LocalDateTime.now());
         analysisTaskMapper.updateById(task);
         return CompletableFuture.completedFuture(null);
+    }
+
+    private String buildUserPromptWithFallback(AnalysisTask task) {
+        String sourceCode = task.getSourceCode();
+        if (sourceCode != null && !sourceCode.isBlank()) {
+            try {
+                CodeStructure structure = javaSourceParser.parse(sourceCode);
+                if (structure != null) {
+                    String json = objectMapper.writeValueAsString(structure);
+                    task.setParsedMetadata(json);
+                    return promptBuilder.buildEnrichedUserPrompt(task, structure);
+                }
+            } catch (Exception e) {
+                log.warn("[Analysis] Java source parser failed for task {}, falling back to raw prompt. Error: {}",
+                        task.getId(), e.getMessage());
+                task.setParsedMetadata(null);
+            }
+        }
+        return promptBuilder.buildUserPrompt(task);
     }
 
     private LlmProvider selectProvider() {

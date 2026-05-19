@@ -21,6 +21,7 @@ public class AnalysisTask {
     private String slowSamples;
     private String trendData;
     private String sourceCode;
+    private String parsedMetadata;
     private String resultJson;
     private String suggestions;
     private String bottleneck;
@@ -62,6 +63,9 @@ public class AnalysisTask {
 
     public String getSourceCode() { return sourceCode; }
     public void setSourceCode(String sourceCode) { this.sourceCode = sourceCode; }
+
+    public String getParsedMetadata() { return parsedMetadata; }
+    public void setParsedMetadata(String parsedMetadata) { this.parsedMetadata = parsedMetadata; }
 
     public String getResultJson() { return resultJson; }
     public void setResultJson(String resultJson) { this.resultJson = resultJson; }
