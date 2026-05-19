@@ -48,7 +48,7 @@ PerfScope 是一个面向微服务架构的**性能监控平台**，通过 Java 
                        │ REST API
 ┌──────────────────────┴──────────────────────┐
 │  API Service (Spring Boot)                   │
-│  Port: 8081                                  │
+│  Port: 8093                                  │
 └──────────────────────┬──────────────────────┘
                        │
     ┌──────────────────┼──────────────────┐
@@ -106,7 +106,7 @@ PerfScope 是一个面向微服务架构的**性能监控平台**，通过 Java 
 | 6379 | Redis | 缓存 + 队列 |
 | 9092 | Kafka | 消息队列 |
 | 9200 | Elasticsearch | 日志检索 |
-| 8081 | PerfScope Server | API 服务 |
+| 8093 | PerfScope Server | API 服务 |
 | 5173 | PerfScope Dashboard | 前端（开发模式）|
 
 > 确保以上端口未被占用，或修改对应配置文件。
@@ -164,7 +164,7 @@ Started PerfServerApplication in x.x seconds
 Flyway: Successfully applied X migrations
 ```
 
-> 后端地址: `http://localhost:8081`
+> 后端地址: `http://localhost:8093`
 
 ### 4.5 启动前端
 
@@ -204,7 +204,7 @@ perf-agent/target/perf-agent-1.0.0-SNAPSHOT.jar
 ```bash
 java -javaagent:/path/to/perf-agent-1.0.0-SNAPSHOT.jar=\
 projectId=demo-app,\
-configServerUrl=http://localhost:8081 \
+configServerUrl=http://localhost:8093 \
 -jar your-application.jar
 ```
 
@@ -222,7 +222,7 @@ configServerUrl=http://localhost:8081 \
 ```bash
 java -javaagent:/opt/perfscope/perf-agent-1.0.0-SNAPSHOT.jar=\
 projectId=order-service,\
-configServerUrl=http://192.168.1.100:8081,\
+configServerUrl=http://192.168.1.100:8093,\
 maxCpuPercent=60,\
 maxMemoryMb=256 \
 -Xms512m -Xmx2g \
@@ -234,7 +234,7 @@ maxMemoryMb=256 \
 1. 启动目标应用后，查看应用日志，应出现：
    ```
    [Perfscope] Agent attached to PID=xxxx
-   [Perfscope] Config updater started, server=http://localhost:8081
+   [Perfscope] Config updater started, server=http://localhost:8093
    ```
 
 2. 在 Dashboard 中进入对应 `projectId`，应能看到接口数据
@@ -254,11 +254,11 @@ maxMemoryMb=256 \
 
 ```bash
 # 直接启动
-java -javaagent:/opt/perfscope/perf-agent.jar=projectId=myservice,configServerUrl=http://localhost:8081 -jar app.jar
+java -javaagent:/opt/perfscope/perf-agent.jar=projectId=myservice,configServerUrl=http://localhost:8093 -jar app.jar
 
 # 或写入启动脚本 start.sh
 #!/bin/bash
-AGENT="-javaagent:/opt/perfscope/perf-agent.jar=projectId=myservice,configServerUrl=http://localhost:8081"
+AGENT="-javaagent:/opt/perfscope/perf-agent.jar=projectId=myservice,configServerUrl=http://localhost:8093"
 java $AGENT -Xms1g -Xmx2g -jar app.jar
 ```
 
@@ -553,7 +553,7 @@ export MYBATIS_LOG_IMPL=org.apache.ibatis.logging.nologging.NoLoggingImpl
 | Redis | 6379 | `docker-compose.yml` |
 | Kafka | 9092 | `docker-compose.yml` |
 | Elasticsearch | 9200 | `docker-compose.yml` |
-| PerfScope Server | 8081 | `application.yml` |
+| PerfScope Server | 8093 | `application.yml` |
 | PerfScope Dashboard | 5173 | `vite.config.ts` |
 
 ### B. 关键日志位置

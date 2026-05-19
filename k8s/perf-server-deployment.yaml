@@ -17,7 +17,7 @@ spec:
         - name: server
           image: perfscope/server:latest
           ports:
-            - containerPort: 8081
+            - containerPort: 8093
           env:
             - name: SPRING_DATASOURCE_URL
               value: jdbc:mysql://192.168.1.153:3308/perf_scope?useSSL=false&serverTimezone=Asia/Shanghai
@@ -37,13 +37,13 @@ spec:
           livenessProbe:
             httpGet:
               path: /actuator/health
-              port: 8081
+              port: 8093
             initialDelaySeconds: 60
             periodSeconds: 30
           readinessProbe:
             httpGet:
               path: /actuator/health
-              port: 8081
+              port: 8093
             initialDelaySeconds: 30
             periodSeconds: 10
 ---
@@ -56,8 +56,8 @@ spec:
   selector:
     app: perf-server
   ports:
-    - port: 8081
-      targetPort: 8081
+    - port: 8093
+      targetPort: 8093
   type: ClusterIP
 ---
 apiVersion: autoscaling/v2

@@ -443,7 +443,7 @@ cd perf-dashboard && npm install && npm run dev
 
 ### 11.4 挂载 Agent
 ```bash
-java -javaagent:perf-agent/target/perf-agent-1.0.0-SNAPSHOT.jar=projectId=demo-app,configServerUrl=http://localhost:8081 -jar your-app.jar
+java -javaagent:perf-agent/target/perf-agent-1.0.0-SNAPSHOT.jar=projectId=demo-app,configServerUrl=http://localhost:8093 -jar your-app.jar
 ```
 
 ---
