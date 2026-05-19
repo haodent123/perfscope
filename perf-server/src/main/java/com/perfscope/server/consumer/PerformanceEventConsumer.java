@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.perfscope.common.model.PerformanceEvent;
 import com.perfscope.server.config.PerfscopeProperties;
 import com.perfscope.server.entity.SlowRequestLog;
+import com.perfscope.server.entity.InterfaceConfig;
+import com.perfscope.server.mapper.InterfaceConfigMapper;
 import com.perfscope.server.mapper.SlowRequestLogMapper;
 import com.perfscope.server.service.SlowRequestEsService;
 import org.slf4j.Logger;
@@ -27,17 +29,20 @@ public class PerformanceEventConsumer {
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final MinuteAggregator minuteAggregator;
     private final SlowRequestLogMapper slowRequestLogMapper;
+    private final InterfaceConfigMapper interfaceConfigMapper;
     private final SlowRequestEsService slowRequestEsService;
     private final PerfscopeProperties properties;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
     public PerformanceEventConsumer(MinuteAggregator minuteAggregator,
                                      SlowRequestLogMapper slowRequestLogMapper,
+                                     InterfaceConfigMapper interfaceConfigMapper,
                                      SlowRequestEsService slowRequestEsService,
                                      PerfscopeProperties properties,
                                      KafkaTemplate<String, String> kafkaTemplate) {
         this.minuteAggregator = minuteAggregator;
         this.slowRequestLogMapper = slowRequestLogMapper;
+        this.interfaceConfigMapper = interfaceConfigMapper;
         this.slowRequestEsService = slowRequestEsService;
         this.properties = properties;
         this.kafkaTemplate = kafkaTemplate;
@@ -54,7 +59,10 @@ public class PerformanceEventConsumer {
             // 1. Minute-level aggregation (always)
             minuteAggregator.accumulate(event);
 
-            // 2. Slow request detail
+            // 2. Auto-create interface config if not exists
+            ensureInterfaceConfig(event);
+
+            // 3. Slow request detail
             if (event.isSlow()) {
                 SlowRequestLog entity = buildSlowRequestLog(event);
                 if (properties.getStorage().isMysqlEnabled()) {
@@ -80,6 +88,34 @@ public class PerformanceEventConsumer {
             // Still ack to avoid infinite retry loop; DLT holds the failed message
             if (ack != null) {
                 ack.acknowledge();
+            }
+        }
+    }
+
+    private void ensureInterfaceConfig(PerformanceEvent event) {
+        try {
+            com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<InterfaceConfig> qw =
+                    new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<>();
+            qw.eq("project_id", event.getProjectId());
+            qw.eq("interface_path", event.getInterfacePath());
+            qw.eq("http_method", event.getHttpMethod());
+            InterfaceConfig existing = interfaceConfigMapper.selectOne(qw);
+            if (existing == null) {
+                InterfaceConfig cfg = new InterfaceConfig();
+                cfg.setProjectId(event.getProjectId());
+                cfg.setInterfacePath(event.getInterfacePath());
+                cfg.setHttpMethod(event.getHttpMethod());
+                cfg.setThresholdMs(1000L);
+                cfg.setStacktraceThresholdMs(5000L);
+                cfg.setSamplingRate(1.0);
+                cfg.setAlertEnabled(1);
+                interfaceConfigMapper.insert(cfg);
+                log.info("[Perfscope] Auto-created interface config: {} {}", event.getInterfacePath(), event.getHttpMethod());
+            }
+        } catch (Exception e) {
+            // Ignore duplicate-key races; config already exists
+            if (!e.getMessage().toLowerCase().contains("duplicate")) {
+                log.warn("[Perfscope] Failed to ensure interface config for {} {}", event.getInterfacePath(), event.getHttpMethod(), e);
             }
         }
     }
