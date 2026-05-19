@@ -20,7 +20,7 @@ spec:
             - containerPort: 8081
           env:
             - name: SPRING_DATASOURCE_URL
-              value: jdbc:mysql://mysql:3306/perfscope?useSSL=false&serverTimezone=Asia/Shanghai
+              value: jdbc:mysql://192.168.1.153:3308/perf_scope?useSSL=false&serverTimezone=Asia/Shanghai
             - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
               value: kafka:9092
             - name: SPRING_DATA_REDIS_HOST

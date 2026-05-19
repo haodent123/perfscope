@@ -6,9 +6,9 @@ spring:
     name: perf-server
 
   datasource:
-    url: jdbc:mysql://localhost:3306/perfscope?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://192.168.1.153:3308/perf_scope?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: ${DATABASE_USERNAME:root}
-    password: ${DATABASE_PASSWORD:}
+    password: ${DATABASE_PASSWORD:Ld123123#}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 50
@@ -60,7 +60,7 @@ mybatis-plus:
 
 # Elasticsearch
 elasticsearch:
-  uris: http://localhost:9200
+  uris: http://localhost:9201
 
 # Perfscope
 perfscope:
@@ -75,3 +75,8 @@ perfscope:
     es-enabled: true
     minute-retention-days: 30
     hourly-retention-days: 90
+  llm:
+    openai:
+      api-key: sk-cp-NyWuhXjJLT45sGa6jqGaKXroOpeFfmWz4pInFufoQgQQOgdQz_1mtTXC6k_0Gq6P_41ADQVu-56hsSemiN8rnTH-lKoO-rocFH4JzjcCsYXhHUnvypyWdxI
+      model: MiniMax-M2.7    # 默认：minimax-m2.7，支持：kimi、qwen、glm
+      base-url: https://api.minimax.chat/v1   # 可替换为代理地址
