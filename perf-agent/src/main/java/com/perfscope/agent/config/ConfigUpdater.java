@@ -35,7 +35,7 @@ public class ConfigUpdater {
 
     public void start() {
         String sseUrl = currentConfig.getConfigServerUrl();
-        if (sseUrl == null || sseUrl.isBlank()) {
+        if (sseUrl == null || sseUrl.trim().isEmpty()) {
             log.debug("[ConfigUpdater] No config server URL, using static config");
             return;
         }

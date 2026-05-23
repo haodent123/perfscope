@@ -32,6 +32,7 @@ public class PerfInterceptor {
 
     @Advice.OnMethodEnter
     public static long onEnter(@Advice.Argument(0) Object arg0) {
+        System.err.println("[Perfscope] INTERCEPTOR CALLED");
         if (degraded && System.currentTimeMillis() < degradeUntil) {
             return -1;
         }

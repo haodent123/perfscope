@@ -57,7 +57,8 @@ public class SelfProtectionMonitor {
 
     private void checkAndProtect(long cpuThreshold, long memoryThreshold) {
         double cpuLoad = 0;
-        if (osBean instanceof com.sun.management.OperatingSystemMXBean sunOs) {
+        if (osBean instanceof com.sun.management.OperatingSystemMXBean) {
+            com.sun.management.OperatingSystemMXBean sunOs = (com.sun.management.OperatingSystemMXBean) osBean;
             cpuLoad = sunOs.getProcessCpuLoad() * 100;
         }
         lastCpuPercent = cpuLoad;

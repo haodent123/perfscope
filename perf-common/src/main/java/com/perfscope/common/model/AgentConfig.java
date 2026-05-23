@@ -38,7 +38,7 @@ public class AgentConfig {
     private int degradeDurationSec = 60;
     private String configServerUrl = "";
     private long maxCpuPercent = 50;
-    private long maxMemoryMb = 128;
+    private long maxMemoryMb = 0;
 
     public AgentConfig() {}
 
@@ -54,21 +54,23 @@ public class AgentConfig {
             String value = kv[1].trim();
             try {
                 switch (key) {
-                    case "projectId" -> config.projectId = value;
-                    case "project" -> config.projectId = value;
-                    case "env" -> config.env = value;
-                    case "version" -> config.version = value;
-                    case "threshold" -> config.defaultThresholdMs = Long.parseLong(value);
-                    case "stacktraceThreshold" -> config.stacktraceThresholdMs = Long.parseLong(value);
-                    case "samplingRate" -> config.baseSamplingRate = Double.parseDouble(value);
-                    case "kafkaBootstrap" -> config.kafkaBootstrapServers = value;
-                    case "topicRequests" -> config.topicRequests = value;
-                    case "topicSlow" -> config.topicSlow = value;
-                    case "bufferSize" -> config.bufferSize = Integer.parseInt(value);
-                    case "batchSize" -> config.batchSize = Integer.parseInt(value);
-                    case "transportType" -> config.transportType = value;
-                    case "spillDir" -> config.spillDir = value;
-                    case "interceptClasses" -> config.interceptClasses = value;
+                    case "projectId": config.projectId = value; break;
+                    case "project": config.projectId = value; break;
+                    case "env": config.env = value; break;
+                    case "version": config.version = value; break;
+                    case "threshold": config.defaultThresholdMs = Long.parseLong(value); break;
+                    case "stacktraceThreshold": config.stacktraceThresholdMs = Long.parseLong(value); break;
+                    case "samplingRate": config.baseSamplingRate = Double.parseDouble(value); break;
+                    case "kafkaBootstrap": config.kafkaBootstrapServers = value; break;
+                    case "topicRequests": config.topicRequests = value; break;
+                    case "topicSlow": config.topicSlow = value; break;
+                    case "bufferSize": config.bufferSize = Integer.parseInt(value); break;
+                    case "batchSize": config.batchSize = Integer.parseInt(value); break;
+                    case "transportType": config.transportType = value; break;
+                    case "spillDir": config.spillDir = value; break;
+                    case "interceptClasses": config.interceptClasses = value; break;
+                    case "maxCpuPercent": config.maxCpuPercent = Long.parseLong(value); break;
+                    case "maxMemoryMb": config.maxMemoryMb = Long.parseLong(value); break;
                 }
             } catch (NumberFormatException e) {
                 log.warn("[Perfscope] Invalid config value for '{}': '{}', using default", key, value);
